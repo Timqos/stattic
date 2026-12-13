@@ -297,6 +297,16 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
         p[P_ATK]=ss_range(&r,0,channel==4u?12:76);p[P_DEC]=ss_range(&r,52,95);
         p[P_SUS]=ss_range(&r,channel==4u?76:58,117);p[P_REL]=ss_range(&r,channel==4u?21:40,channel==4u?64:87);
         p[P_GLIDE]=ss_range(&r,0,channel==4u?17:7);
+        if(channel==4u){                                 /* (2026-12-13, the owner: the bass never ringing, never a saw)
+                                                          * the FM partners at 1x or 2x, little resonance, not too bright,
+                                                          * the FM colour falling soon */
+            if(p[SN_RATIO]>32)p[SN_RATIO]=ss_chance(&r,70)?16:32;
+            if(p[SN_RATIO3]>32)p[SN_RATIO3]=ss_chance(&r,60)?8:16;
+            if(p[SN_RESO]>12)p[SN_RESO]=ss_range(&r,0,12);
+            if(p[P_E6]>90)p[P_E6]=ss_range(&r,60,90);
+            if(p[SN_FMDEC]>70)p[SN_FMDEC]=ss_range(&r,35,70);
+            if(p[SN_WAVE1]==2u||p[SN_WAVE1]==4u)p[SN_WAVE1]=0;
+        }
     }
     /* Movement is shallow and timbral. Pitch/FM transients above already
      * express the instrument; a second random pitch envelope must not undo it. */

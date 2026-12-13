@@ -14,6 +14,7 @@ static int32_t stattic_shot_zone(uint32_t shot,uint32_t category)
 /* (2026-11-09, the owner) DR plays synthesised micro drums (stattic_micro.h): a lane's pick is a seed
  * (0..63, 128..255) the sound is built from, or a user shot (64..127: the Samples page, USR1..4) */
 #include "stattic_micro.h"
+#include "stattic_md_pool.h"
 static int stattic_pick_user(uint32_t pick) { return pick>=ST_USER_SHOT&&pick<ST_USER_SHOT+64u; }
 static int stattic_pick_ok(uint32_t pick,uint32_t category)
 {
@@ -33,7 +34,13 @@ static uint32_t stattic_micro_make(dsnd_t *d,uint32_t lane,uint32_t pick)
     uint32_t n=ST_MICRO_START[cat+1u]-ST_MICRO_START[cat],crush=0;
     /* (2026-11-09, the owner: softer, less of a caricature) the chip and glitch families are left out (a square
      * tone or the CHIP noise), and the variations are narrower: pitch, length, click, filter; no lo-fi */
-    for(uint32_t k=0;k<n;k++){
+    /* (2026-12-13, the owner: "more drum sounds, interesting, electronic, Machinedrum-like") three draws in five
+     * take an electronic drum (808, 909, 606, techno, electro, FM, industrial...: stattic_md_pool.h, each trimmed to
+     * the micro drums' loudness of its category), the others a micro drum as before */
+    if((st_mix32(h^0xd1b54a35u)%100u)<60u){
+        uint32_t m=ST_MD_START[cat+1u]-ST_MD_START[cat];const st_md_t *e=&ST_MD[ST_MD_START[cat]+h%m];
+        *d=DS_KITS[e->kit].s[e->lane];d->level=(uint8_t)clamp((int32_t)d->level+e->trim,0,255);
+    }else for(uint32_t k=0;k<n;k++){
         *d=ST_MICRO[ST_MICRO_START[cat]+(h+k)%n];
         if(d->wave!=DW_SQUARE&&(d->src&15u)!=DN_CHIP)break;
     }

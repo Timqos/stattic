@@ -163,6 +163,7 @@ static uint8_t stattic_amb_lead;                      /* (HOME 2 K1 on every par
 static void amb_note(step_t *s,uint32_t vel){*s=(step_t){.time=ST_NOTE,.n=1,.vel=(uint8_t)vel};}
 static void snow_ambient(track_t *t,uint32_t channel,uint32_t seed,step_t *out,uint32_t len,uint32_t density,uint32_t *rng)
 {
+    uint8_t bs_fast[4]={0,0,0,0};                          /* (BS: a bar in a fast manner: its notes short) */
     static const uint8_t cells[24][5]={{1,0},{1,8},{1,4},{1,2},{2,0,8},{2,0,6},{2,0,10},{2,2,8},{2,4,12},{2,0,12},{2,6,14},{2,0,3},
         {3,0,3,8},{3,0,6,12},{3,0,4,10},{3,2,6,12},{3,0,8,14},{3,0,10,12},{3,4,8,11},{4,0,4,8,12},{4,0,3,6,12},{4,0,2,8,10},{4,0,6,8,14},{4,2,4,10,12}};
     static const int8_t shapes[10][3]={{2,2,3},{-2,-2,-3},{1,1,1},{-1,-1,-1},{1,-1,0},{2,-2,2},{4,-1,-1},{0,0,7},{-1,2,-1},{3,-1,-2}};
@@ -181,6 +182,10 @@ static void snow_ambient(track_t *t,uint32_t channel,uint32_t seed,step_t *out,u
                 int32_t bd=amb_mod(low,(int32_t)n),r=bd;uint32_t c=snow_int(rng,0,99);
                 if(n==7u&&c>=55u)r=amb_mod(bd-(c<80u?2:4),7);
                 if(n==7u&&r==6)r=bd;                             /* (no diminished chord) */
+                {uint16_t bp=amb_pcs(s,b,blen);                  /* (2026-12-13: nor one grating on the bass's arp) */
+                 if(amb_rubs(amb_triad(t,r),bp)||(amb_triad(t,r)&bp)!=bp){static const int8_t alt[3]={0,-2,-4};
+                    for(uint32_t q=0;q<3u;q++){int32_t rr=amb_mod(bd+alt[q],7);if(rr==6&&n==7u)continue;
+                        if(!amb_rubs(amb_triad(t,rr),bp)){r=rr;if((amb_triad(t,rr)&bp)==bp)break;}}}}
                 harm[b]=r;
             }else harm[b]=k==0u?amb_mod(low,(int32_t)n):amb_root(dm,low,(int32_t)n);
         }
@@ -195,26 +200,72 @@ static void snow_ambient(track_t *t,uint32_t channel,uint32_t seed,step_t *out,u
     for(uint32_t i=0;i<len;i++){memset(&out[i],0,sizeof out[i]);out[i].time=ST_REST;}
     int32_t base=0;
     if(channel==4u){                                             /* ---- BS ---- */
-        uint32_t style=snow_int(rng,0,6);int32_t prev=harm[0]>3?harm[0]-7:harm[0];
+        /* (2026-12-13, the owner: "the bass more interesting, every style") eighteen manners, chosen by DENSITY (low:
+         * mostly the slow ones, the default: half and half, high: mostly arps): 0 whole notes, 1 a fifth on the 3,
+         * 2 a walk into the next bar, 3 a dub figure, 4 octaves, 5 a pickup, 6 a drone; 7 an arp in 8ths (up, down,
+         * up-down), 8 a gated 16th arp, 9 an octave pump, 10 rolling 16ths, 11 a broken IDM arp on a Euclid grid,
+         * 12 a dotted-8th arp (three notes on six hits), 13 an acid line (16ths, accents, slides, octave jumps), 14 a
+         * riff of its own moved to every chord, 15 a Berlin-school sequence, 16 offbeats, 17 a syncopated funk figure.
+         * Every note a chord note (or one that does not grate on CH: amb_fit); a bar now and then in another manner,
+         * bar 3 may return bar 1. The slow ones are held legato, the fast ones played short */
+        static const int8_t cells[3][8]={{0,4,7,4,2,4,7,4},{0,7,4,7,0,9,4,7},{0,2,4,7,4,2,0,-3}};
+        uint32_t arp_p=density<30u?20u:density<65u?55u:80u;
+        uint32_t style=snow_prob(rng,arp_p)?7u+snow_int(rng,0,10):snow_int(rng,0,6);
+        uint32_t dir=snow_int(rng,0,2),cell=snow_int(rng,0,2),ek=snow_int(rng,5,7),erot=snow_int(rng,0,15);
+        int8_t riff_pos[6],riff_deg[6];uint32_t riff_n=snow_int(rng,3,6);
+        for(uint32_t i=0;i<riff_n;i++){riff_pos[i]=(int8_t)(i*16u/riff_n+(i&&snow_prob(rng,50)?1u:0u));
+            static const int8_t pool[8]={0,0,7,4,2,9,-3,6};riff_deg[i]=pool[i?snow_int(rng,0,7):0];}
+        int32_t prev=harm[0]>3?harm[0]-7:harm[0];
         for(uint32_t b=0;b<bars;b++){
-            step_t *bar=out+b*blen;uint32_t st=snow_prob(rng,20)?snow_int(rng,0,6):style;
+            step_t *bar=out+b*blen;uint32_t st=style;
+            if(b&&snow_prob(rng,18))st=style>=7u?7u+snow_int(rng,0,10):snow_int(rng,0,6);   /* (a bar in another manner) */
             if(b==2u&&bars==4u&&snow_prob(rng,30)&&harm[2]==harm[0]){memcpy(bar,out,blen*sizeof *out);continue;}
             int32_t r=harm[b],d=r;uint32_t c=snow_int(rng,0,99);
-            if(have&&c>=70u)d=r+(c<85u?2:4);                     /* (the chord's 3rd or 5th in the bass) */
+            if(have&&st<7u&&c>=70u)d=r+(c<85u?2:4);              /* (the chord's 3rd or 5th in the bass) */
             if(d-prev>3)d-=(int32_t)n;else if(prev-d>3)d+=(int32_t)n;
             if(d>5)d-=(int32_t)n;
             if(d<-6)d+=(int32_t)n;
             prev=d;int32_t nx=b+1u<bars?harm[b+1u]:harm[0];if(nx-d>3)nx-=(int32_t)n;else if(d-nx>3)nx+=(int32_t)n;
-            if(st==6u&&(!b||harm[b]!=harm[b-1u]))st=0;      /* (a drone only over the same chord) */
-            d=amb_fit(t,d,r,ctx[b],n);amb_note(&bar[0],snow_int(rng,84,108));bar[0].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],d);
-            if(st==1u&&blen>8u){amb_note(&bar[8],snow_int(rng,70,96));bar[8].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],amb_fit(t,d+(snow_prob(rng,70)?4:-3),r,ctx[b],n));}
-            else if(st==2u&&blen>14u){uint32_t at=snow_prob(rng,50)?12u:14u;amb_note(&bar[at],snow_int(rng,64,90));bar[at].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],amb_fit(t,nx+(nx>=d?-1:1),r,ctx[b],n));}
-            else if(st==3u&&blen>10u){uint32_t at=snow_prob(rng,50)?10u:6u;amb_note(&bar[at],snow_int(rng,60,86));bar[at].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],amb_fit(t,snow_prob(rng,60)?d:d+4,r,ctx[b],n));}
-            else if(st==4u&&blen>8u){amb_note(&bar[8],snow_int(rng,66,90));bar[8].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],d+(int32_t)n);}
-            else if(st==5u&&b+1u<bars&&blen>14u){amb_note(&bar[14],snow_int(rng,62,84));bar[14].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],amb_fit(t,nx,r,ctx[b],n));}
-            else if(st==6u&&b)memset(&bar[0],0,sizeof bar[0]),bar[0].time=ST_REST;   /* (a drone: the note before goes on) */
+            int32_t o=(int32_t)n;                                  /* (an octave in degrees) */
+#define BPUT(pos,deg,vel) do{uint32_t p_=(pos);if(p_<blen){amb_note(&bar[p_],(vel));bar[p_].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],amb_fit(t,(deg),r,ctx[b],n));}}while(0)
+            if(st==6u&&(!b||harm[b]!=harm[b-1u]))st=0;           /* (a drone only over the same chord) */
+            if(st<7u){
+                d=amb_fit(t,d,r,ctx[b],n);amb_note(&bar[0],snow_int(rng,84,108));bar[0].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],d);
+                if(st==1u&&blen>8u)BPUT(8,d+(snow_prob(rng,70)?4:-3),snow_int(rng,70,96));
+                else if(st==2u&&blen>14u)BPUT(snow_prob(rng,50)?12u:14u,nx+(nx>=d?-1:1),snow_int(rng,64,90));
+                else if(st==3u&&blen>10u)BPUT(snow_prob(rng,50)?10u:6u,snow_prob(rng,60)?d:d+4,snow_int(rng,60,86));
+                else if(st==4u&&blen>8u){amb_note(&bar[8],snow_int(rng,66,90));bar[8].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],d+o);}
+                else if(st==5u&&b+1u<bars&&blen>14u)BPUT(14,nx,snow_int(rng,62,84));
+                else if(st==6u&&b){memset(&bar[0],0,sizeof bar[0]);bar[0].time=ST_REST;}   /* (a drone: the note before goes on) */
+                continue;
+            }
+            static const int8_t tones[4]={0,2,4,7};
+            switch(st){
+            case 7:for(uint32_t i=0;i<8u;i++){uint32_t j=dir==0u?i%4u:dir==1u?3u-i%4u:(i%6u<4u?i%6u:6u-i%6u);
+                    BPUT(i*2u,d+tones[j]+(j==3u?o-7:0),i%2u?snow_int(rng,58,80):snow_int(rng,80,104));}break;
+            case 8:for(uint32_t i=0;i<16u;i++)if(!(i%4u)||snow_prob(rng,80)){static const int8_t g[4]={0,4,7,4};
+                    BPUT(i,d+g[i%4u]+(g[i%4u]==7?o-7:0),i%4u?snow_int(rng,50,74):snow_int(rng,84,104));}break;
+            case 9:for(uint32_t i=0;i<8u;i++)BPUT(i*2u,d+(i%2u?o:0),i%2u?snow_int(rng,64,86):snow_int(rng,86,108));break;
+            case 10:for(uint32_t i=0;i<16u;i++)if(i%4u!=1u||snow_prob(rng,50))BPUT(i,d+(i%4u==3u&&snow_prob(rng,40)?o:0),i%4u==0u?snow_int(rng,90,110):snow_int(rng,46,72));break;
+            case 11:for(uint32_t i=0;i<16u;i++)if((((i+erot)%16u)*ek)%16u<ek)BPUT(i,d+tones[snow_int(rng,0,3)]+(snow_prob(rng,15)?o:0),snow_int(rng,58,100));break;
+            case 12:for(uint32_t i=0;i<6u;i++){static const int8_t g[3]={0,4,7};BPUT(i*3u,d+g[i%3u]+(i%3u==2u?o-7:0),i?snow_int(rng,60,88):snow_int(rng,86,106));}break;
+            case 13:for(uint32_t i=0;i<16u;i++)if(!i||snow_prob(rng,68)){
+                    uint32_t q=snow_int(rng,0,99);int32_t dd=d+(q<50u?0:q<65u?o:q<78u?4:q<88u?2:-1);
+                    BPUT(i,dd,snow_prob(rng,30)?snow_int(rng,96,116):snow_int(rng,52,80));
+                    if(i+1u<16u&&snow_prob(rng,15)){bar[i+1u].time=ST_TIE;i++;}         /* (a slide) */
+                }break;
+            case 14:for(uint32_t i=0;i<riff_n;i++)BPUT((uint32_t)riff_pos[i],d+riff_deg[i],i?snow_int(rng,62,92):snow_int(rng,86,108));break;
+            case 15:for(uint32_t i=0;i<16u;i++){int8_t g=cells[cell][i%8u];BPUT(i,d+g+(g>=7?o-7:0),i%4u?snow_int(rng,52,76):snow_int(rng,80,100));}break;
+            case 16:if(snow_prob(rng,50))BPUT(0,d,snow_int(rng,80,100));
+                for(uint32_t i=0;i<4u;i++)BPUT(i*4u+2u,d+(i%2u&&snow_prob(rng,50)?o:0),snow_int(rng,76,100));break;
+            default:{static const uint8_t pos[5]={0,3,6,10,12};static const int8_t g[5]={0,0,7,4,0};
+                for(uint32_t i=0;i<5u;i++)BPUT(pos[i],d+g[i]+(g[i]==7?o-7:0)+(i==4u&&snow_prob(rng,40)?o:0),i?snow_int(rng,60,92):snow_int(rng,88,110));}break;
+            }
+#undef BPUT
+            if(bar[0].time!=ST_NOTE&&st!=16u){amb_note(&bar[0],snow_int(rng,84,104));bar[0].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],amb_fit(t,d,r,ctx[b],n));}
+            bs_fast[b]=1;
         }
-        if(out[0].time!=ST_NOTE){amb_note(&out[0],96);out[0].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],harm[0]>3?harm[0]-7:harm[0]);}
+        if(out[0].time!=ST_NOTE&&out[2].time!=ST_NOTE){amb_note(&out[0],96);out[0].note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],harm[0]>3?harm[0]-7:harm[0]);}
     }else if(channel==5u){                                       /* ---- CH ---- */
         uint32_t style=snow_int(rng,0,5),voices=t->p[SN_PLAY_MODE]?1u:3u;int32_t last[4]={0,2,4,7};uint32_t lastn=0;
         for(uint32_t b=0;b<bars;b++){
@@ -302,7 +353,7 @@ static void snow_ambient(track_t *t,uint32_t channel,uint32_t seed,step_t *out,u
         }
     }
     for(uint32_t i=0;i<len;i++)if(out[i].time==ST_NOTE&&out[i].n){        /* every note held to the next */
-        uint32_t limit=channel==6u?snow_int(rng,4,12):len;
+        uint32_t limit=channel==6u?snow_int(rng,4,12):channel==4u&&bs_fast[(i/(len>=16u?16u:len))&3u]?1u:len;   /* (BS's fast manners: short notes) */
         for(uint32_t j=1;j<limit&&i+j<len&&out[i+j].time==ST_REST;j++){memset(&out[i+j],0,sizeof out[i+j]);out[i+j].time=ST_TIE;}
         uint32_t human=(uint32_t)(t->p[SN_G_HUMAN]+9)/10u;
         stattic_phrase_micro[i]=(int8_t)((int32_t)snow_int(rng,0,human*2u)-(int32_t)human);
