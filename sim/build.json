@@ -1,7 +1,7 @@
 {
-  "source_commit": "acfafc77f1bcd16455a9b3d0aeb5edbbf650d795",
+  "source_commit": "cdd6b6575e04c2c0bc19add3dae169018a6c7f0d",
   "source_dirty": false,
-  "wasm_sha256": "4756ada702504648c723d1ca6101f5ca9153e2c1715cb3543ff326f877f0cd6a",
-  "version": "STATTIC 0.9.0-S1 \u00b7 acfafc7",
-  "firmware_package": "stattic-0.9.0-sloop-rc1-acfafc7.fwsc"
+  "wasm_sha256": "f3eaaf1665f8bded2ae80030547f0a0beb86e4f147ae245bc84858bedceab89d",
+  "version": "STATTIC 0.9.0-S1 \u00b7 cdd6b65",
+  "firmware_package": "stattic-0.9.0-sloop-rc1-cdd6b65.fwsc"
 }
