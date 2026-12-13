@@ -84,7 +84,7 @@ static void stattic_home_input(uint32_t *pressed)
         track_select(stattic_role_track((uint32_t)clamp((int32_t)role+(s>0?1:-1),0,3)));
     }
     if((s=panel_enc(EN_PRESET))!=0&&stattic_home_page==0u){
-        if(is_drum(TSEL)||TSEL==&trk[1]){              /* (DR, and SY's percussion: a new sound drawn, as K2) */
+        if(is_drum(TSEL)||TSEL==&trk[1]||TSEL==&trk[2]){   /* (DR, SY, CH: a new sound drawn, as K2) */
             (void)stattic_prepare(song.sel,1);
         }else{
             uint32_t f=STATTIC_GUARD_SAVE();stattic_undo_mark(TSEL,(stattic_action+=4u)|3u);

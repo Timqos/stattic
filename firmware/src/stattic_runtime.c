@@ -99,11 +99,14 @@ static void stattic_key_unify(void)
     uint32_t k=0;while(k<NPART&&trk[k].p[P_SCALE]<=0)k++;            /* (a part with a scale; else C minor's degrees) */
     if(k<NPART)stattic_key_set(trk[k].p[P_ROOT],trk[k].p[P_SCALE]);else stattic_key_set(trk[0].p[P_ROOT],2);
 }
+static int16_t stattic_ch_trim(const int16_t *p);
 /* (2026-12-13) power-on: SY's sound a percussion family (its factory presets are keys) */
 static void stattic_sy_boot_sound(void)
 {
     uint32_t own[ST_PARAM_WORDS];int16_t p[P_COUNT];
     memcpy(p,trk[1].p,sizeof p);snow_design_section(&trk[1],6,FAM_EDIT,own,p);memcpy(trk[1].p,p,sizeof p);
+    memcpy(p,trk[2].p,sizeof p);snow_design_section(&trk[2],5,FAM_EDIT,own,p);memcpy(trk[2].p,p,sizeof p);   /* (CH: a family too) */
+    trk[2].p[P_ED_FX]=(int16_t)clamp(trk[2].p[P_ED_FX]+stattic_ch_trim(trk[2].p)+stattic_space_trim(trk[2].p),-64,63);
 }
 static void stattic_capture(uint32_t k,stattic_snapshot_t *s)
 {
@@ -401,6 +404,7 @@ static void stattic_parameter_locks(track_t *t,stattic_pattern_t *p,const int16_
 static void stattic_sy_locks(track_t *t,stattic_pattern_t *p,const int16_t *base,uint32_t *r)
 {
     static const uint8_t ratios[7]={16,32,48,64,80,96,112},waves[4]={0,1,3,5};
+    int ch=t==&trk[2];                              /* (CH too: its ratios to 64, no pitch drop) */
     uint32_t made=0,next=snow_int(r,0,3);
     for(uint32_t i=0;i<NLOCK;i++)p->lock[i].step=LOCK_FREE;
     for(uint32_t step=0;step<NSTEP&&made<NLOCK;step++){
@@ -408,10 +412,10 @@ static void stattic_sy_locks(track_t *t,stattic_pattern_t *p,const int16_t *base
         next=step+snow_int(r,3,4);
         uint32_t count=snow_prob(r,45)?2u:1u,used=0;
         for(uint32_t c=0;c<count&&made<NLOCK;c++){
-            uint32_t pick;do pick=snow_int(r,0,8);while((used>>pick)&1u);used|=1u<<pick;
+            uint32_t pick;do pick=snow_int(r,0,8);while(((used>>pick)&1u)||(ch&&pick==4u));used|=1u<<pick;   /* (CH: no pitch drop) */
             uint32_t id;int32_t v;
             switch(pick){
-            case 0:id=SN_RATIO;v=ratios[snow_int(r,0,6)];
+            case 0:id=SN_RATIO;v=ratios[snow_int(r,0,ch?3u:6u)];
                 if(made+1u<NLOCK)p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)P_E0,(int16_t)snow_int(r,30,100)};
                 break;
             case 1:id=SN_NOISE;v=(int32_t)snow_int(r,0,110);break;
@@ -526,7 +530,7 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
             memcpy(next.pattern.micro,stattic_phrase_micro,sizeof next.pattern.micro);
         }
         for(uint32_t i=0;i<NLOCK;i++)next.pattern.lock[i].step=LOCK_FREE;
-        if(k==1u)stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);   /* (SY: its sound changing every 3-4 steps) */
+        if(k==1u||k==2u)stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);   /* (SY, CH: their sound changing every 3-4 steps) */
         else stattic_parameter_locks(&trk[k],&next.pattern,next.p,role,&seed);
         snow_seed_put(&candidate,seed);
         const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
@@ -568,7 +572,7 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         for(uint32_t i=0;i<ST_PARAM_WORDS;i++)mask[i]|=own[i];what|=ST_CHANGE_SOUND;
         if(knob==1u&&k!=TRK_DRUM&&!stattic_morph_ms(&trk[k]))what|=ST_CHANGE_FADE;   /* (the owner) K2's new sound enters softly
                                                                                      * (with MORPH it glides in instead) */
-        if(knob==1u&&k==1u){                             /* (SY: its sounds carry a TRIM; new locks with the new sound) */
+        if(knob==1u&&(k==1u||k==2u)){                    /* (SY, CH: their sounds carry a TRIM and a family; new locks with the new sound) */
             mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);mask[SN_RATIO3/32u]|=1u<<(SN_RATIO3%32u);mask[SN_ALG/32u]|=1u<<(SN_ALG%32u);   /* (its family, no arp) */
             uint32_t seed=snow_next_seed(snow_seed(&candidate));stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);snow_seed_put(&candidate,seed);
             const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
@@ -590,8 +594,11 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
             stattic_k2_lofi[k]=(uint8_t)bring;
         }
         if(knob==3u&&k<3u)stattic_k2_lofi[k]=0;
+        if(knob==3u&&k==2u){                              /* (CH's effects scene: its level kept with the wetter ones) */
+            next.p[P_ED_FX]=(int16_t)clamp(stattic_ch_trim(next.p)+stattic_space_trim(next.p),-64,63);mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);
+        }
         if(knob==1u&&k==2u){                                 /* (the owner) CH: a loud new sound is trimmed down */
-            next.p[P_ED_FX]=(int16_t)clamp(stattic_ch_trim(next.p)+stattic_space_trim(next.p),-64,63);mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);   /* (+ its space's level) */
+            next.p[P_ED_FX]=(int16_t)clamp(next.p[P_ED_FX]+stattic_ch_trim(next.p)+stattic_space_trim(next.p),-64,63);mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);   /* (+ its space's level) */
         }
         if(k==1u){next.p[P_VOICE]=V_POLY;next.p[SN_PLAY_MODE]=1;}
         if(k==TRK_DRUM&&knob==2u){next.p[SN_L2_DEST]=(int16_t)(1u+(uint32_t)next.p[SN_L2_DEST]%4u);if(!next.p[SN_L2_DEPTH])next.p[SN_L2_DEPTH]=24;}
@@ -599,7 +606,7 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
     f=STATTIC_GUARD_SAVE();
     if(!prior||!q->armed||q->serial!=prior)stattic_undo_mark(&trk[k],(stattic_action+=4u)|3u);
     uint32_t solid=what&(ST_CHANGE_PATTERN|ST_CHANGE_SHOTS);
-    if(k==1u&&knob==1u&&!(armed_what&ST_CHANGE_PATTERN))solid&=~(uint32_t)ST_CHANGE_PATTERN;   /* (SY's K2: its pattern change is
+    if((k==1u||k==2u)&&knob==1u&&!(armed_what&ST_CHANGE_PATTERN))solid&=~(uint32_t)ST_CHANGE_PATTERN;   /* (SY's K2: its pattern change is
                                                                                        * only the locks, the notes stay: it glides) */
     if(k<3u&&knob>=1u&&knob<=3u&&!solid)stattic_pub_glide=1;
     if(k<3u&&knob>=1u&&knob<=3u&&!solid&&song.playing){   /* (MORPH: on the START grid) */

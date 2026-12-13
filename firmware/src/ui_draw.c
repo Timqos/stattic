@@ -102,8 +102,8 @@ UI_SMALL static void st_sound_name(char *pn)       /* the selected channel's sou
     pn[0] = 0;
     if (is_drum(TSEL))
         str_cpy(pn, DRUM_KIT_NAMES[drum_kit()], 16);
-    else if (TSEL == &trk[1])
-        stattic_sound_name(TSEL, pn);                  /* (2026-12-13: SY's percussion family) */
+    else if (TSEL == &trk[1] || (TSEL == &trk[2] && (uint32_t)(TSEL->p[SN_RATIO3] - 100) < 16u))
+        stattic_sound_name(TSEL, pn);                  /* (2026-12-13: SY's, CH's family) */
     else if (user_of(TSEL) < UP_SLOTS)
         up_name(user_of(TSEL), pn);
     else if (e->npresets)
@@ -1055,8 +1055,8 @@ UI_SMALL static void draw_foot(void)
     if (is_drum(t))
         str_cpy(pn, DRUM_KIT_NAMES[drum_kit()], sizeof pn);
 #if FELUCCA_STATTIC
-    else if (t == &trk[1])
-        stattic_sound_name(t, pn);                     /* (2026-12-13: SY's percussion family) */
+    else if (t == &trk[1] || (t == &trk[2] && (uint32_t)(t->p[SN_RATIO3] - 100) < 16u))
+        stattic_sound_name(t, pn);                     /* (2026-12-13: SY's, CH's family) */
 #endif
     else if (user_of(t) < UP_SLOTS)
         up_name(user_of(t), pn);                       /* a user preset */

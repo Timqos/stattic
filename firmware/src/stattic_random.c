@@ -99,17 +99,60 @@ static void snow_design_sy_lofi(uint32_t *r,int16_t *p)
     p[SN_TWOW]=ss_range(r,4,20);p[SN_TFLUT]=ss_range(r,2,12);
     p[P_ED_FX]=trim[fam];
 }
-/* (2026-12-13, the owner) CH: lo-fi, mostly scapes and pads, drawn wide: worn tape on most, a light crusher on
- * some, a little hiss, darker, a little drive */
-static void snow_design_ch_lofi(uint32_t *r,int16_t *p)
+/* (2026-12-13, the owner: CH "noises, effects, lo-fi, a billion sounds; 8-bit now and then, 16-bit") sixteen families,
+ * each drawn wide; tape and crusher with each (8-BIT a hard one, 16-BIT a soft one). Its number rides in the RATIO 3
+ * slot (100 + family: the name on HOME); the space it gets: the returned style (stattic_random's space block) */
+static const char *const ST_CH_NAMES[16]={"TAPE PAD","DUST SCAPE","GLASS LOFI","RADIO TONE","WARBLE","AIR PAD",
+    "MICRO PLUCK","BIT KEYS","HUM DRONE","SWELL","GHOST","FM DUST","8-BIT","16-BIT","STATIC TONE","BROKEN TAPE"};
+static int snow_design_ch_fx(uint32_t *r,int16_t *p)
 {
-    if(ss_chance(r,85)){p[SN_TMIX]=ss_range(r,20,70);p[SN_TDRIVE]=ss_range(r,15,45);p[SN_TTONE]=ss_range(r,55,95);
-        p[SN_TWOW]=ss_range(r,4,20);p[SN_TFLUT]=ss_range(r,2,10);}else p[SN_TMIX]=0;
-    if(ss_chance(r,25)){p[SN_BMIX]=ss_range(r,8,35);p[SN_BBITS]=ss_range(r,8,12);p[SN_BRATE]=ss_range(r,2,8);p[SN_BTONE]=ss_range(r,70,110);}
-    else p[SN_BMIX]=0;
-    p[SN_NOISE]=(int16_t)clamp(p[SN_NOISE]+ss_range(r,2,10),0,127);
-    if(p[P_E6]>85)p[P_E6]=ss_range(r,60,85);
-    p[P_E7]=(int16_t)clamp(p[P_E7]+ss_range(r,0,12),0,127);
+    static const int8_t space[16]={7,0,3,6,7,7,2,3,7,0,0,1,2,3,6,7};
+    static const int8_t trim[16]={2,0,-2,2,0,0,-4,-2,0,6,0,-2,0,0,0,0};   /* (1/2 dB, on top of stattic_ch_trim: the families even) */
+    static const uint8_t harm[]={16,16,32,32,48,64};
+    uint32_t fam=(uint32_t)ss_range(r,0,15);
+    p[SN_ALG]=0;p[SN_PAMT]=0;p[SN_WAVE2]=0;p[SN_WAVE3]=0;p[SN_SUB]=0;p[SN_MIX]=0;p[SN_FB_ROUTE]=0;p[SN_FILTER]=0;p[SN_RESO]=0;
+    p[SN_MODE]=1;p[SN_FINE]=0;p[P_E1]=64;p[P_GLIDE]=ss_range(r,0,4);p[SN_RATIO3]=(int16_t)(100+fam);
+    p[SN_TUNE]=(int16_t)(ss_chance(r,25)?-12:0);
+    p[SN_WAVE1]=ss_chance(r,60)?0:ss_chance(r,50)?1:5;p[SN_RATIO]=harm[ss_range(r,0,5)];
+    p[P_E0]=ss_range(r,4,40);p[P_E2]=ss_range(r,0,40);p[P_E3]=ss_range(r,30,90);p[SN_FMDEC]=ss_range(r,20,80);
+    p[P_E4]=ss_range(r,10,40);p[SN_NOISE]=ss_range(r,2,14);p[P_E5]=ss_range(r,0,30);p[SN_PDEC]=ss_range(r,10,40);
+    p[P_E6]=ss_range(r,30,75);p[P_E7]=ss_range(r,0,20);
+    p[P_ATK]=ss_range(r,51,90);p[P_DEC]=ss_range(r,90,108);p[P_SUS]=ss_range(r,60,120);
+    p[SN_TMIX]=ss_range(r,20,70);p[SN_TDRIVE]=ss_range(r,15,45);p[SN_TTONE]=ss_range(r,55,95);p[SN_TWOW]=ss_range(r,4,20);p[SN_TFLUT]=ss_range(r,2,10);
+    p[SN_BMIX]=ss_chance(r,40)?ss_range(r,8,35):0;p[SN_BBITS]=ss_range(r,8,12);p[SN_BRATE]=ss_range(r,2,8);p[SN_BTONE]=ss_range(r,70,110);
+    switch(fam){
+    case 0:p[P_ATK]=ss_range(r,60,100);p[P_SUS]=ss_range(r,100,127);p[P_E6]=ss_range(r,30,60);break;                              /* TAPE PAD */
+    case 1:p[SN_NOISE]=ss_range(r,10,30);p[P_E5]=ss_range(r,10,50);p[P_E6]=ss_range(r,30,60);p[P_ATK]=ss_range(r,70,100);break;   /* DUST SCAPE */
+    case 2:p[SN_RATIO]=harm[ss_range(r,2,5)];p[P_E0]=ss_range(r,20,50);p[P_E2]=ss_range(r,30,80);p[P_E6]=ss_range(r,40,70);
+        p[P_ATK]=ss_range(r,51,60);p[P_SUS]=ss_range(r,40,80);break;                                                                 /* GLASS LOFI */
+    case 3:p[P_E0]=ss_range(r,40,90);p[P_E2]=ss_range(r,40,100);p[SN_NOISE]=ss_range(r,20,45);p[P_E6]=ss_range(r,40,65);
+        p[SN_BMIX]=ss_range(r,30,60);p[SN_BBITS]=ss_range(r,6,9);p[SN_BRATE]=ss_range(r,4,10);break;                                  /* RADIO TONE */
+    case 4:p[SN_TMIX]=ss_range(r,60,100);p[SN_TWOW]=ss_range(r,20,45);p[SN_TFLUT]=ss_range(r,6,20);break;                            /* WARBLE */
+    case 5:p[SN_NOISE]=ss_range(r,25,60);p[P_E5]=ss_range(r,20,70);p[P_E0]=ss_range(r,0,16);p[P_ATK]=ss_range(r,70,105);break;     /* AIR PAD */
+    case 6:p[P_E2]=ss_range(r,40,90);p[SN_FMDEC]=ss_range(r,6,20);p[P_ATK]=ss_range(r,51,56);p[P_DEC]=ss_range(r,70,86);
+        p[P_SUS]=ss_range(r,0,20);p[P_E6]=ss_range(r,40,70);break;                                                                  /* MICRO PLUCK */
+    case 7:p[SN_WAVE1]=ss_chance(r,50)?1:5;p[P_E0]=ss_range(r,20,50);p[SN_BMIX]=ss_range(r,40,80);p[SN_BBITS]=ss_range(r,5,8);
+        p[SN_BRATE]=ss_range(r,6,14);p[P_ATK]=ss_range(r,51,62);p[P_SUS]=ss_range(r,40,90);break;                                     /* BIT KEYS */
+    case 8:p[SN_WAVE1]=ss_chance(r,50)?5:0;p[P_E0]=ss_range(r,0,12);p[SN_NOISE]=ss_range(r,8,24);p[P_SUS]=ss_range(r,100,127);
+        p[P_E6]=ss_range(r,25,50);p[SN_TUNE]=-12;break;                                                                             /* HUM DRONE */
+    case 9:p[P_ATK]=ss_range(r,95,115);p[SN_NOISE]=ss_range(r,10,40);p[P_SUS]=ss_range(r,90,127);break;                              /* SWELL */
+    case 10:p[P_E0]=ss_range(r,0,10);p[P_E5]=ss_range(r,40,90);p[SN_PDEC]=ss_range(r,40,90);p[P_E6]=ss_range(r,40,70);
+        p[P_E4]=ss_range(r,40,80);break;                                                                                           /* GHOST */
+    case 11:p[SN_RATIO]=harm[ss_range(r,1,5)];p[P_E0]=ss_range(r,40,80);p[SN_FMDEC]=ss_range(r,10,40);p[SN_NOISE]=ss_range(r,15,35);
+        p[P_E6]=ss_range(r,35,65);break;                                                                                           /* FM DUST */
+    case 12:p[SN_WAVE1]=ss_chance(r,60)?3:4;p[SN_PW]=ss_range(r,20,60);p[P_E0]=0;p[P_E2]=0;p[SN_NOISE]=0;
+        p[SN_BMIX]=ss_range(r,70,110);p[SN_BBITS]=ss_range(r,3,5);p[SN_BRATE]=ss_range(r,8,18);p[P_E6]=ss_range(r,45,75);
+        p[P_ATK]=ss_range(r,51,56);p[P_SUS]=ss_range(r,50,100);p[SN_TMIX]=ss_range(r,0,30);break;                                    /* 8-BIT */
+    case 13:p[SN_WAVE1]=ss_chance(r,50)?5:(ss_chance(r,50)?1:4);p[SN_PW]=ss_range(r,30,64);p[P_E0]=ss_range(r,10,40);
+        p[SN_BMIX]=ss_range(r,40,80);p[SN_BBITS]=ss_range(r,10,12);p[SN_BRATE]=ss_range(r,3,8);p[P_E6]=ss_range(r,45,80);
+        p[SN_TMIX]=ss_range(r,0,30);break;                                                                                         /* 16-BIT */
+    case 14:p[SN_NOISE]=ss_range(r,50,90);p[P_E0]=ss_range(r,10,40);p[SN_BMIX]=ss_range(r,30,70);p[SN_BBITS]=ss_range(r,5,8);
+        p[P_E6]=ss_range(r,40,70);break;                                                                                           /* STATIC TONE */
+    default:p[SN_TMIX]=ss_range(r,70,110);p[SN_TDRIVE]=ss_range(r,40,80);p[SN_TWOW]=ss_range(r,25,50);p[SN_TFLUT]=ss_range(r,10,30);
+        p[SN_TTONE]=ss_range(r,40,70);break;                                                                                       /* BROKEN TAPE */
+    }
+    p[P_ED_FX]=trim[fam];
+    return space[fam];
 }
 /* (2026-11-10, the owner: SY/CH sometimes came out far too loud) the level a K2 sound's own space and sustain add:
  * a wet sum (REV + DLY) past 90, a long delay feedback, a sustain past 90; in TRIM steps (1/2 dB), never up */
@@ -184,6 +227,8 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
         p[P_DEC]=ss_range(&r,family==2?75:34,family==2?89:71);
     } else if(channel==6u){                           /* (2026-12-13, the owner) SY: percussion and noises, lo-fi */
         snow_design_sy_lofi(&r,p);percfx=1;
+    } else if(channel==5u){                           /* (2026-12-13, the owner) CH: lo-fi noises, effects, scapes, pads, 8/16-bit */
+        keys_style=snow_design_ch_fx(&r,p);
     } else if(channel>=5u){ /* KEYS (SY, CH): electric pianos, organs, glassy and soft keys */
         if(channel==6u)p[P_ED_FX]=0;                  /* (SY: a keys sound, no FX trim) */
         static const uint8_t waves[]={0,0,0,1,5,4,2};static const uint8_t ratios[]={16,16,16,32,32,48,56,64,112};
@@ -339,7 +384,6 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
             p[SN_TWOW]=ss_range(&r,6,22);p[SN_TFLUT]=ss_range(&r,2,10);
         }
         stattic_k2_style=(int8_t)(percfx?9:st);
-        if(channel==5u)snow_design_ch_lofi(&r,p);
     }
     if(channel==6u)p[P_ED_FX]=(int16_t)clamp(p[P_ED_FX]+stattic_space_trim(p),-64,63);   /* (CH: in stattic_runtime, with its own) */
     if(channel>=5u&&!percfx){                            /* (2026-11-10, the owner) SY, CH: the shortest sounds last ~0.7-1 s, and
@@ -435,6 +479,33 @@ static void snow_design_section(track_t *t,uint32_t channel,uint32_t family,uint
                 next[P_DLY]=ss_range(&r,0,114);next[P_REV]=ss_range(&r,6,114);
                 next[SN_RSIZE]=ss_range(&r,80,127);next[SN_RTYPE]=ss_chance(&r,70)?ss_range(&r,1,2):0;
                 next[SN_RDAMP]=ss_range(&r,16,72);next[SN_RPRE]=ss_range(&r,0,40);next[SN_DFB]=ss_range(&r,24,70);
+            }
+            if(t==&trk[2]){                             /* (2026-12-13, the owner: CH "a good effects generator") one of
+                                                         * eight scenes, each drawn wide: DUB ECHO, HALL, TAPE ECHO, CHORUS
+                                                         * SPACE, PING-PONG, CRUSHED ROOM, BLOOM, RADIO ECHO */
+                uint32_t sc=(uint32_t)ss_range(&r,0,7);
+                next[SN_TMIX]=ss_range(&r,10,40);next[SN_TWOW]=ss_range(&r,3,14);next[SN_TFLUT]=ss_range(&r,2,8);next[SN_TDRIVE]=ss_range(&r,10,35);
+                next[SN_BMIX]=0;next[P_CHOR]=ss_range(&r,0,30);next[SN_DWIDTH]=ss_range(&r,60,124);next[SN_DCOLOR]=ss_range(&r,40,90);
+                next[SN_DSYNC]=ss_range(&r,5,9);
+                switch(sc){
+                case 0:next[P_DLY]=ss_range(&r,70,110);next[SN_DSYNC]=ss_chance(&r,50)?7:8;next[SN_DFB]=ss_range(&r,55,76);next[SN_DCOLOR]=ss_range(&r,25,55);
+                    next[P_REV]=ss_range(&r,30,60);next[SN_TMIX]=ss_range(&r,30,60);break;
+                case 1:next[P_REV]=ss_range(&r,90,118);next[SN_RSIZE]=ss_range(&r,110,127);next[SN_RDAMP]=ss_range(&r,10,40);next[SN_RPRE]=ss_range(&r,16,40);
+                    next[P_CHOR]=ss_range(&r,30,60);next[P_DLY]=ss_range(&r,10,40);break;
+                case 2:next[SN_TMIX]=ss_range(&r,60,100);next[SN_TWOW]=ss_range(&r,15,35);next[SN_TFLUT]=ss_range(&r,6,18);next[P_DLY]=ss_range(&r,50,90);
+                    next[SN_DFB]=ss_range(&r,40,65);next[SN_DCOLOR]=ss_range(&r,30,55);next[SN_BMIX]=ss_chance(&r,40)?ss_range(&r,10,30):0;break;
+                case 3:next[P_CHOR]=ss_range(&r,70,110);next[SN_CRATE]=ss_range(&r,4,30);next[SN_CDEPTH]=ss_range(&r,50,90);next[SN_CFB]=ss_range(&r,0,30);
+                    next[P_REV]=ss_range(&r,50,80);next[P_DLY]=ss_range(&r,0,30);break;
+                case 4:next[SN_DWIDTH]=ss_range(&r,110,127);next[P_DLY]=ss_range(&r,60,100);next[SN_DFB]=ss_range(&r,40,62);next[SN_DSYNC]=ss_chance(&r,50)?5:6;
+                    next[P_REV]=ss_range(&r,30,60);break;
+                case 5:next[SN_BMIX]=ss_range(&r,40,80);next[SN_BBITS]=ss_range(&r,5,9);next[SN_BRATE]=ss_range(&r,4,12);next[SN_BTONE]=ss_range(&r,60,100);
+                    next[P_REV]=ss_range(&r,40,70);next[SN_RSIZE]=ss_range(&r,60,90);next[P_DLY]=ss_range(&r,0,40);break;
+                case 6:next[P_REV]=ss_range(&r,100,124);next[SN_RSIZE]=ss_range(&r,118,127);next[SN_RDAMP]=ss_range(&r,10,30);next[P_DLY]=ss_range(&r,40,64);
+                    next[SN_DFB]=ss_range(&r,60,74);next[P_CHOR]=ss_range(&r,20,40);break;
+                default:next[SN_DCOLOR]=ss_range(&r,15,35);next[P_DLY]=ss_range(&r,70,100);next[SN_DFB]=ss_range(&r,50,70);
+                    next[SN_BMIX]=ss_range(&r,30,60);next[SN_BBITS]=ss_range(&r,6,9);next[SN_BRATE]=ss_range(&r,4,10);next[SN_TMIX]=ss_range(&r,40,70);break;
+                }
+                next[P_SLCR]=0;next[P_IMIX]=0;next[P_DKSRC]=0;  /* (no slicer, insert or ducking on CH's scenes) */
             }
             if(t==TDRUM){                               /* (2026-11-09) DR's rack (shared with BS): a softer space */
                 next[P_REV]=ss_range(&r,12,40);next[P_DLY]=ss_chance(&r,55)?ss_range(&r,4,26):0;
