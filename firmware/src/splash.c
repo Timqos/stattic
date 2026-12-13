@@ -8,7 +8,7 @@ UI_SMALL static void sloop_splash(void)
         if((ST_LOGO[y][x/8u]>>(7u-x%8u))&1u)cv_rect(x,y,1,1,C_WHITE);
     cv_blit(64,39);cv_begin(240,64,C_BLACK);
     cv_text(64,0,&FONT_L,"STATTIC",C_WHITE);
-    cv_text(56,36,&FONT_S,"0.9.0-S1 / SLOOP",RGB(160,160,160));cv_blit(0,158);
+    cv_text((240-(int32_t)text_w(&FONT_S,"0.9.0-S1"))/2,36,&FONT_S,"0.9.0-S1",RGB(160,160,160));cv_blit(0,158);   /* (2026-12-13, the owner: no other name) */
 }
 #else
 /* SPDX-License-Identifier: GPL-3.0-only */
