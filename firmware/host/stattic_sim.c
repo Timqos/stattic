@@ -103,6 +103,7 @@ void stattic_sim_init(void)
     }
     TDRUM->p[P_E0]=DRUM_STATTIC;TDRUM->p[P_E1]=127;TDRUM->p[P_E2]=0;TDRUM->p[P_E3]=TDRUM->p[P_E4]=64;
     for(uint32_t k=0;k<NTRK;k++)trk[k].p[P_SLEN]=64;
+    stattic_sy_boot_sound();
     stattic_runtime_init();song.sel=TRK_DRUM;song.batt_raw=4200;song.master_q12=2048;
     stattic_macro[TRK_DRUM]=0;go_home();ui.force=1;sim_samples=0;fm1_ms=0;
     for(uint32_t i=0;i<NTRK;i++){stattic_prepare(i,0);stattic_runtime_tick();}

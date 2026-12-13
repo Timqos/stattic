@@ -95,12 +95,15 @@ UI_SMALL static int32_t batt_shown(void)
 
 /* top bar: transport, BPM, octave | USB, battery, CPU; messages replace it */
 #if FELUCCA_STATTIC
+static void stattic_sound_name(const track_t *t,char *b);   /* (stattic_ui_support.c) */
 UI_SMALL static void st_sound_name(char *pn)       /* the selected channel's sound, pn holds 16 */
 {
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
     pn[0] = 0;
     if (is_drum(TSEL))
         str_cpy(pn, DRUM_KIT_NAMES[drum_kit()], 16);
+    else if (TSEL == &trk[1])
+        stattic_sound_name(TSEL, pn);                  /* (2026-12-13: SY's percussion family) */
     else if (user_of(TSEL) < UP_SLOTS)
         up_name(user_of(TSEL), pn);
     else if (e->npresets)
@@ -1051,6 +1054,10 @@ UI_SMALL static void draw_foot(void)
     pn[0] = 0;
     if (is_drum(t))
         str_cpy(pn, DRUM_KIT_NAMES[drum_kit()], sizeof pn);
+#if FELUCCA_STATTIC
+    else if (t == &trk[1])
+        stattic_sound_name(t, pn);                     /* (2026-12-13: SY's percussion family) */
+#endif
     else if (user_of(t) < UP_SLOTS)
         up_name(user_of(t), pn);                       /* a user preset */
     else if (e->npresets)

@@ -241,9 +241,28 @@ static void kick_no_ratchet(void)
     }
     puts("stattic DR: 300 kits at every COMPLEX, no kick ratchet (16ths and eighth triplets only), the others x2 at most");
 }
+/* (2026-12-13, the owner) SY plays percussion: a rhythm in key, its sound locked anew every 3-4 steps on a hit,
+ * K1 and K2 drawing the locks; every K2 sound a lo-fi family */
+static void sy_percussion(void)
+{
+    init();stattic_key_set(0,1);trk[1].p[SN_MORPH_TIME]=0;      /* (no glide: the new values at once) */
+    for(uint32_t g=0;g<40u;g++){
+        trk[1].p[SN_G_SEED]=(int16_t)(g*7u&127u);
+        assert(!stattic_prepare(1,g&1u?1u:0u));for(int i=0;i<4;i++)block();
+        track_t *t=&trk[1];uint32_t hits=0,locks=0;int last=-10;
+        for(uint32_t i=0;i<NSTEP;i++)hits+=t->step[i].time==ST_NOTE&&t->step[i].n;
+        assert(hits>0u&&part_in_key(t));
+        for(uint32_t s=0;s<NSTEP;s++){int here=0;
+            for(uint32_t i=0;i<NLOCK;i++)if(t->lock[i].step==s){here=1;locks++;assert(p_lockable(t->lock[i].param));}
+            if(here){assert((int)s-last>=3);assert(t->step[s].time==ST_NOTE);last=(int)s;}}
+        assert(locks>=2u);
+        if(g&1u){int f=t->p[SN_RATIO3]-100;assert(f>=0&&f<12);assert(t->p[SN_ALG]==0);}
+    }
+    puts("stattic SY: percussion in key, its sound locked every 3-4 steps on a hit, K2 a lo-fi family");
+}
 int main(void)
 {
-    quantized();generated();drums_catalog();phrases();scales();shuffled_art();song_key();ambient_harmony();morph_holds_notes();kick_no_ratchet();return 0;
+    quantized();generated();drums_catalog();phrases();scales();shuffled_art();song_key();ambient_harmony();morph_holds_notes();kick_no_ratchet();sy_percussion();return 0;
 }
 
 #endif

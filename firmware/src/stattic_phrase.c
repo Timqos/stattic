@@ -309,6 +309,50 @@ static void snow_ambient(track_t *t,uint32_t channel,uint32_t seed,step_t *out,u
     }
     (void)seed;
 }
+/* (2026-12-13, the owner) SY: percussion and noises, not a melody. A slow, broken, lo-fi rhythm a pattern: hits
+ * on a Euclid grid (few in AMBIENT, more in ALL), turned; every bar a little other (a hit moved, a ghost, a gap,
+ * a fill in the last); some hits long (held 3-8 steps: a noise, a hum), most short. Tuned to the chord CH plays
+ * that bar (else BS's note, else the key): its root mostly, the fifth, the third, an octave below. The sound
+ * changes every 3-4 steps by parameter locks (stattic_runtime.c stattic_sy_locks) */
+static void snow_sy_perc(track_t *t,step_t *out,uint32_t len,uint32_t density,uint32_t kind,uint32_t *rng)
+{
+    uint32_t bars=len>=16u?len/16u:1u,blen=len>=16u?16u:len,n=amb_n(t);
+    if(bars>4u)bars=4u;
+    for(uint32_t i=0;i<len;i++){memset(&out[i],0,sizeof out[i]);out[i].time=ST_REST;}
+    int32_t harm[4]={0,0,0,0};
+    for(uint32_t pass=0;pass<2u;pass++){                  /* (CH's chords, else BS's notes) */
+        const step_t *s=amb_part(pass?0u:2u);uint32_t got=0;
+        for(uint32_t b=0;b<bars;b++){uint32_t dm;int32_t low;
+            if(amb_bar(t,s,b,blen,&dm,&low)){harm[b]=pass?amb_mod(low,(int32_t)n):amb_root(dm,low,(int32_t)n);got=1;}
+            else harm[b]=b?harm[b-1]:0;}
+        if(got)break;
+    }
+    uint32_t lo=kind==3u?2u:kind==2u?4u:3u,hi=kind==3u?6u:kind==2u?10u:8u;
+    uint32_t k=lo+(hi-lo)*clamp((int32_t)density,0,100)/100u;if(k<1u)k=1u;if(k>blen-1u)k=blen-1u;
+    uint8_t grid[16]={0};uint32_t turn=snow_int(rng,0,blen-1u);
+    for(uint32_t i=0;i<blen;i++)grid[(i+turn)%blen]=(uint8_t)(((i*k)%blen)<k);
+    uint32_t longp=snow_int(rng,12,34);                   /* (how many hits are long, this pattern) */
+    for(uint32_t b=0;b<bars;b++){
+        uint8_t g[16];memcpy(g,grid,sizeof g);
+        if(b&&snow_prob(rng,40)){uint32_t a=snow_int(rng,0,blen-1u),to=(a+(snow_prob(rng,50)?1u:blen-1u))%blen;if(g[a]&&!g[to]&&to){g[a]=0;g[to]=1;}}
+        if(b&&snow_prob(rng,25)){uint32_t a=snow_int(rng,1,blen-1u);g[a]=0;}
+        if(snow_prob(rng,35)){uint32_t a=snow_int(rng,1,blen-1u);if(!g[a])g[a]=2;}       /* (a ghost) */
+        if(b+1u==bars&&bars>1u&&snow_prob(rng,40)){for(uint32_t a=blen-4u;a<blen;a++)if(!g[a]&&snow_prob(rng,40))g[a]=2;}   /* (a fill) */
+        for(uint32_t i=0;i<blen;i++)if(g[i]){
+            step_t *s=&out[b*blen+i];
+            uint32_t c=snow_int(rng,0,99);int32_t d=harm[b]+(c<50u?0:c<72u?4:c<84u?2:-(int32_t)n)-(int32_t)n;
+            if(snow_prob(rng,25))d+=(int32_t)n;                                            /* (some an octave up: low-mid) */
+            *s=(step_t){.time=ST_NOTE,.n=1,.vel=(uint8_t)(g[i]==2?snow_int(rng,34,52):i==0u||snow_prob(rng,20)?snow_int(rng,86,112):snow_int(rng,52,86))};
+            s->note[0]=(uint8_t)snow_degree(t,t->p[SN_G_BASE],d);
+        }
+    }
+    for(uint32_t i=0;i<len;i++)if(out[i].time==ST_NOTE&&out[i].n&&snow_prob(rng,longp)){   /* long hits: held on */
+        uint32_t hold=snow_int(rng,3,8);
+        for(uint32_t j=1;j<hold&&i+j<len&&out[i+j].time==ST_REST;j++){memset(&out[i+j],0,sizeof out[i+j]);out[i+j].time=ST_TIE;}
+    }
+    uint32_t human=(uint32_t)(t->p[SN_G_HUMAN]+9)/10u;
+    for(uint32_t i=0;i<len;i++)if(out[i].time==ST_NOTE)stattic_phrase_micro[i]=(int8_t)((int32_t)snow_int(rng,0,human*2u)-(int32_t)human);
+}
 static void snow_phrase(track_t *t,uint32_t channel,uint32_t seed,step_t *out)
 {
     uint32_t len=(uint32_t)clamp(t->p[P_SLEN],1,NSTEP),density=(uint32_t)t->p[SN_G_DENS],kind=(uint32_t)t->p[SN_G_KIND];
@@ -318,6 +362,7 @@ static void snow_phrase(track_t *t,uint32_t channel,uint32_t seed,step_t *out)
     int preserve=kind==1u&&snow_hits(t->step,len)!=0;
     memcpy(out,t->step,sizeof t->step);
     memset(stattic_phrase_micro,0,sizeof stattic_phrase_micro);
+    if(channel==6u&&density>0u){snow_sy_perc(t,out,len,density,kind,&rng);return;}   /* (2026-12-13) SY: percussion */
     if(kind==3u&&channel>=4u&&density>0u){snow_ambient(t,channel,seed,out,len,density,&rng);return;}
     if(kind==3u)kind=2u;                               /* (AMBIENT on DR: its own generator, as ALL) */
     if(!preserve) {

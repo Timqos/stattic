@@ -52,111 +52,64 @@ static void snow_design_fx(uint32_t channel,uint32_t *r,int16_t *p)
     p[P_IA]=ss_range(r,p[P_ITYPE]==1?8:20,p[P_ITYPE]==1?26:63);
     p[P_IB]=ss_range(r,p[P_ITYPE]==1?82:12,p[P_ITYPE]==1?119:40);p[P_IC]=ss_range(r,p[P_ITYPE]==1?90:0,p[P_ITYPE]==1?108:14);
 }
-/* (2026-11-09, the owner) SY's K2: one turn in every four (its place in the four drawn at random) makes an
- * 8-bit / FX sound instead of a keys one. Six kinds, dealt from a shuffled deck (each once before any again, never
- * the same twice running), each with its own ranges: BLIP, ZAP (falls), LASER (rises), NOISE HIT, CHIP ARP (in the
- * track's scale), GLITCH. Its TRIM (P_ED_FX) evens their level with the keys sounds. */
-static uint8_t st_sy_slot,st_sy_fx_at,st_sy_deck[6],st_sy_left,st_sy_last=255;
-static int stattic_sy_fx_turn(uint32_t *r)
+/* (2026-12-13, the owner) SY: percussion and noises only, lo-fi, never sharp or ringing: twelve families, each
+ * drawn wide, under a crusher and worn tape (the space block below). The family's number rides in the RATIO 3
+ * slot (100 + family: SY has no chip arp now), so the name shows and stays with the project */
+static const char *const ST_SY_NAMES[12]={"DUST SNAP","WOOD","LOW THUD","SHAKER","CRACKLE","DARK METAL",
+    "TAPE KNOCK","RADIO","BREATH","HUM","CLAP","GLITCH"};
+static void snow_design_sy_lofi(uint32_t *r,int16_t *p)
 {
-    if(!st_sy_slot)st_sy_fx_at=(uint8_t)ss_range(r,0,3);
-    int fx=st_sy_slot==st_sy_fx_at;st_sy_slot=(uint8_t)((st_sy_slot+1u)&3u);
-    return fx;
-}
-static uint32_t stattic_sy_fx_kind(uint32_t *r)
-{
-    if(!st_sy_left){
-        for(uint32_t i=0;i<6u;i++)st_sy_deck[i]=(uint8_t)i;
-        for(uint32_t i=5u;i>0;i--){uint32_t j=ss_rand(r)%(i+1u);uint8_t x=st_sy_deck[i];st_sy_deck[i]=st_sy_deck[j];st_sy_deck[j]=x;}
-        if(st_sy_deck[5]==st_sy_last){uint32_t j=ss_rand(r)%5u;uint8_t x=st_sy_deck[5];st_sy_deck[5]=st_sy_deck[j];st_sy_deck[j]=x;}
-        st_sy_left=6;
+    static const int8_t trim[12]={-9,-6,-11,-8,-8,-7,-12,-8,0,-12,-8,-2};   /* (1/2 dB: loudest 50 ms near CH's pads, a little over DR) */
+    static const uint8_t harm[]={32,48,64,80,96,112};
+    uint32_t fam=(uint32_t)ss_range(r,0,11);
+    p[SN_ALG]=0;p[SN_PAMT]=0;p[SN_PDEC]=ss_range(r,4,14);p[SN_WAVE2]=0;p[SN_WAVE3]=0;p[SN_SUB]=0;p[SN_MIX]=0;
+    p[SN_FB_ROUTE]=0;p[SN_FILTER]=0;p[SN_RESO]=0;p[SN_MODE]=1;p[SN_FINE]=0;p[P_E1]=64;p[P_GLIDE]=0;
+    p[SN_TUNE]=(int16_t)(ss_chance(r,50)?-12:0);p[SN_RATIO3]=(int16_t)(100+fam);
+    p[SN_WAVE1]=ss_chance(r,70)?0:1;p[SN_RATIO]=16;p[P_E0]=ss_range(r,0,20);p[P_E2]=ss_range(r,0,30);p[P_E3]=ss_range(r,30,90);
+    p[SN_FMDEC]=ss_range(r,8,30);p[SN_NOISE]=ss_range(r,0,20);p[P_E5]=ss_range(r,0,30);p[P_E4]=ss_range(r,10,40);
+    p[P_E6]=ss_range(r,35,75);p[P_E7]=ss_range(r,0,25);
+    p[P_ATK]=0;p[P_SUS]=0;p[P_DEC]=ss_range(r,54,70);p[P_REL]=ss_range(r,40,70);
+    p[SN_BMIX]=ss_range(r,15,55);p[SN_BBITS]=ss_range(r,6,10);p[SN_BRATE]=ss_range(r,2,10);p[SN_BTONE]=ss_range(r,60,110);
+    switch(fam){
+    case 0:p[SN_NOISE]=ss_range(r,70,120);p[P_E5]=ss_range(r,60,120);p[SN_PDEC]=ss_range(r,3,12);p[P_E6]=ss_range(r,45,80);p[P_DEC]=ss_range(r,52,66);break;
+    case 1:p[SN_RATIO]=harm[ss_range(r,0,2)];p[P_E0]=ss_range(r,40,80);p[P_E2]=ss_range(r,60,110);p[SN_FMDEC]=ss_range(r,6,20);
+        p[P_E6]=ss_range(r,35,70);p[SN_PAMT]=(int16_t)-ss_range(r,0,4);break;
+    case 2:p[SN_WAVE1]=0;p[SN_PAMT]=(int16_t)-ss_range(r,6,14);p[SN_PDEC]=ss_range(r,6,16);p[P_E6]=ss_range(r,30,60);
+        p[P_E7]=ss_range(r,10,35);p[P_DEC]=ss_range(r,58,74);p[SN_TUNE]=-12;break;
+    case 3:p[SN_NOISE]=ss_range(r,90,127);p[P_E5]=ss_range(r,0,40);p[P_E6]=ss_range(r,50,85);p[P_DEC]=ss_range(r,60,78);break;
+    case 4:p[SN_NOISE]=ss_range(r,100,127);p[P_E6]=ss_range(r,60,90);p[SN_BMIX]=ss_range(r,60,100);p[SN_BBITS]=ss_range(r,3,6);
+        p[SN_BRATE]=ss_range(r,6,16);p[P_DEC]=ss_range(r,50,64);break;
+    case 5:p[SN_RATIO]=harm[ss_range(r,3,5)];p[P_E0]=ss_range(r,50,100);p[P_E2]=ss_range(r,80,127);p[SN_FMDEC]=ss_range(r,4,12);
+        p[P_E6]=ss_range(r,30,60);p[SN_BMIX]=ss_range(r,30,60);p[P_DEC]=ss_range(r,56,70);break;
+    case 6:p[SN_RATIO]=ss_chance(r,50)?16:32;p[P_E0]=ss_range(r,20,50);p[P_E7]=ss_range(r,25,50);p[P_E6]=ss_range(r,35,65);
+        p[SN_PAMT]=(int16_t)-ss_range(r,2,6);break;
+    case 7:p[SN_RATIO]=harm[ss_range(r,0,5)];p[P_E0]=ss_range(r,60,110);p[P_E2]=ss_range(r,60,127);p[SN_FMDEC]=ss_range(r,5,20);
+        p[SN_NOISE]=ss_range(r,30,60);p[P_E6]=ss_range(r,45,75);p[SN_BMIX]=ss_range(r,30,60);p[SN_BRATE]=ss_range(r,4,10);
+        p[P_DEC]=ss_range(r,58,74);break;
+    case 8:p[SN_NOISE]=ss_range(r,70,120);p[P_E5]=ss_range(r,0,20);p[P_ATK]=ss_range(r,60,80);p[P_DEC]=ss_range(r,90,104);
+        p[P_SUS]=ss_range(r,0,30);p[P_E6]=ss_range(r,40,70);p[P_REL]=ss_range(r,60,90);break;
+    case 9:p[SN_WAVE1]=ss_chance(r,50)?5:0;p[P_E0]=ss_range(r,0,20);p[P_DEC]=ss_range(r,96,110);p[P_SUS]=ss_range(r,40,80);
+        p[P_E6]=ss_range(r,30,55);p[SN_NOISE]=ss_range(r,5,20);p[P_REL]=ss_range(r,70,95);break;
+    case 10:p[SN_NOISE]=ss_range(r,90,127);p[P_E5]=ss_range(r,90,127);p[SN_PDEC]=ss_range(r,2,6);p[P_E6]=ss_range(r,55,85);
+        p[P_DEC]=ss_range(r,52,62);p[SN_BMIX]=ss_range(r,20,50);break;
+    default:p[SN_RATIO]=harm[ss_range(r,0,5)];p[P_E0]=ss_range(r,70,120);p[SN_FMDEC]=ss_range(r,2,8);p[P_E6]=ss_range(r,45,80);
+        p[SN_BMIX]=ss_range(r,50,90);p[SN_BBITS]=ss_range(r,3,6);p[SN_BRATE]=ss_range(r,8,20);p[P_DEC]=ss_range(r,50,60);break;
     }
-    return st_sy_last=st_sy_deck[--st_sy_left];
+    p[SN_TMIX]=ss_range(r,20,70);p[SN_TDRIVE]=ss_range(r,20,55);p[SN_TTONE]=ss_range(r,50,90);
+    p[SN_TWOW]=ss_range(r,4,20);p[SN_TFLUT]=ss_range(r,2,12);
+    p[P_ED_FX]=trim[fam];
 }
-static void snow_design_sy_fx(uint32_t *r,int16_t *p)
+/* (2026-12-13, the owner) CH: lo-fi, mostly scapes and pads, drawn wide: worn tape on most, a light crusher on
+ * some, a little hiss, darker, a little drive */
+static void snow_design_ch_lofi(uint32_t *r,int16_t *p)
 {
-    static const uint8_t pws[]={16,32,64,96};
-    static const int8_t trim[6]={10,4,6,12,-8,6};      /* (2026-11-10: 3 dB lower, as their own delays add level now) */   /* 1/2 dB, BLIP ZAP LASER NOISE ARP GLITCH: their loudest 23 ms
-                                                         * near the keys sounds' (host, 240 turns: the keys ~70 dB) */
-    uint32_t kind=stattic_sy_fx_kind(r);
-    p[SN_ALG]=0;p[SN_PAMT]=0;p[SN_RATIO3]=8;p[SN_WAVE2]=0;p[SN_WAVE3]=0;p[SN_SUB]=0;p[SN_MIX]=0;p[SN_FB_ROUTE]=0;
-    p[SN_FILTER]=0;p[SN_RESO]=0;p[SN_MODE]=1;p[SN_FINE]=0;p[SN_NOISE]=0;p[P_E5]=0;p[SN_FMDEC]=0;
-    p[SN_WAVE1]=ss_chance(r,60)?4:ss_chance(r,70)?3:ss_chance(r,50)?1:2;   /* pulse, square, tri, saw */
-    p[SN_PW]=pws[ss_rand(r)%NELEM(pws)];p[SN_RATIO]=16;p[P_E1]=64;
-    p[SN_TUNE]=(int16_t)(ss_chance(r,70)?0:12*ss_range(r,-1,1));
-    p[P_E0]=ss_range(r,0,14);p[P_E2]=0;p[P_E4]=ss_range(r,0,50);p[P_E6]=ss_range(r,100,127);p[P_E7]=ss_range(r,0,20);
-    p[P_ATK]=0;p[P_GLIDE]=0;
-    /* (2026-11-10, the owner) the pitch never slides: the moves are steps of the track's scale (CHIP ARP), the FM
-     * on whole harmonics; the 8-bit character stays (pulse/square, short and bright, noise, glitchy steps) */
-    static const uint8_t harm[]={48,64,80,96,112};
-    switch(kind){
-    case 0:   /* BLIP: a short tone, now and then a quick step up the scale */
-        if(ss_chance(r,50)){p[SN_ALG]=2;p[SN_RATIO3]=ss_range(r,1,4);}
-        p[P_DEC]=ss_range(r,25,50);p[P_SUS]=0;p[P_REL]=ss_range(r,8,22);break;
-    case 1:   /* ZAP: falls fast down the scale (8-5-3-1) */
-        p[SN_ALG]=4;p[SN_RATIO3]=ss_range(r,1,5);
-        p[P_DEC]=ss_range(r,40,62);p[P_SUS]=ss_range(r,0,30);p[P_REL]=ss_range(r,12,30);break;
-    case 2:   /* LASER: climbs fast up the scale (1-3-5-8) */
-        p[SN_ALG]=3;p[SN_RATIO3]=ss_range(r,1,5);
-        p[P_DEC]=ss_range(r,40,64);p[P_SUS]=ss_range(r,0,40);p[P_REL]=ss_range(r,12,30);break;
-    case 3:   /* NOISE HIT: hiss and an air burst over a rough FM body */
-        p[SN_NOISE]=ss_range(r,70,127);p[P_E5]=ss_range(r,40,127);p[SN_PDEC]=ss_range(r,6,22);
-        p[P_E0]=ss_range(r,40,110);p[SN_RATIO]=harm[ss_rand(r)%NELEM(harm)];p[P_E2]=ss_range(r,30,90);p[SN_FMDEC]=ss_range(r,8,30);
-        p[P_E6]=ss_range(r,60,120);
-        p[P_DEC]=ss_range(r,22,44);p[P_SUS]=0;p[P_REL]=ss_range(r,8,20);break;
-    case 4:   /* CHIP ARP: the note stepped through the scale */
-        p[SN_ALG]=ss_range(r,1,5);p[SN_RATIO3]=ss_range(r,8,60);
-        p[P_DEC]=ss_range(r,60,90);p[P_SUS]=ss_range(r,50,110);p[P_REL]=ss_range(r,15,40);break;
-    default:  /* GLITCH: heavy FM, a broken fast arp in the scale */
-        p[P_E0]=ss_range(r,90,127);p[SN_RATIO]=harm[ss_rand(r)%NELEM(harm)];p[P_E2]=ss_range(r,60,127);p[SN_FMDEC]=ss_range(r,5,25);
-        if(ss_chance(r,70)){p[SN_ALG]=5;p[SN_RATIO3]=ss_range(r,1,15);}
-        p[P_E7]=ss_range(r,10,30);
-        p[P_DEC]=ss_range(r,20,50);p[P_SUS]=ss_range(r,0,40);p[P_REL]=ss_range(r,8,24);break;
-    }
-    p[P_ED_FX]=trim[kind];
-}
-/* (2026-11-10, the owner) SY's percussive effects: static, crackle, a broken radio, ticks, a hiss swell, a broken
- * glitch; short hits with noise and bitcrush (stattic_runtime adds the crush to K2's mask, and takes it off
- * again with the next K2 sound that is not one of these). The notes stay in the scale (whole harmonics only) */
-static void snow_design_sy_perc(uint32_t *r,int16_t *p)
-{
-    static const int8_t trim[6]={2,0,4,8,2,4};          /* (1/2 dB: their loudest 50 ms near the keys sounds') */
-    static const uint8_t harm[]={48,64,80,96,112};
-    uint32_t kind=(uint32_t)ss_range(r,0,5);
-    p[SN_ALG]=0;p[SN_PAMT]=0;p[SN_RATIO3]=8;p[SN_WAVE2]=0;p[SN_WAVE3]=0;p[SN_SUB]=0;p[SN_MIX]=0;p[SN_FB_ROUTE]=0;
-    p[SN_FILTER]=0;p[SN_RESO]=0;p[SN_MODE]=1;p[SN_FINE]=0;p[P_E1]=64;p[SN_TUNE]=0;p[P_GLIDE]=0;
-    p[SN_WAVE1]=ss_chance(r,60)?0:ss_chance(r,50)?1:3;p[SN_RATIO]=16;
-    p[P_E4]=ss_range(r,0,40);p[P_ATK]=0;p[P_SUS]=0;
-    p[SN_BMIX]=ss_range(r,30,80);p[SN_BBITS]=ss_range(r,4,9);p[SN_BRATE]=ss_range(r,2,10);p[SN_BTONE]=ss_range(r,70,120);
-    switch(kind){
-    case 0:   /* STATIC: a burst of hiss through the crusher */
-        p[SN_NOISE]=ss_range(r,90,127);p[P_E5]=ss_range(r,60,127);p[SN_PDEC]=ss_range(r,4,14);
-        p[P_E0]=ss_range(r,0,20);p[P_E2]=0;p[P_E6]=ss_range(r,70,110);p[P_E7]=ss_range(r,0,20);
-        p[P_DEC]=ss_range(r,55,70);p[P_REL]=ss_range(r,40,60);break;
-    case 1:   /* CRACKLE: bright noise, few bits, slow hold */
-        p[SN_NOISE]=ss_range(r,100,127);p[P_E5]=ss_range(r,30,90);p[SN_PDEC]=ss_range(r,2,10);
-        p[P_E0]=ss_range(r,0,10);p[P_E6]=ss_range(r,90,127);p[P_E7]=ss_range(r,20,40);
-        p[SN_BMIX]=ss_range(r,60,100);p[SN_BBITS]=ss_range(r,3,6);p[SN_BRATE]=ss_range(r,6,16);
-        p[P_DEC]=ss_range(r,50,64);p[P_REL]=ss_range(r,36,56);break;
-    case 2:   /* RADIO: a rough FM body, noise, band-limited, crushed */
-        p[P_E0]=ss_range(r,60,110);p[SN_RATIO]=harm[ss_rand(r)%NELEM(harm)];p[P_E2]=ss_range(r,60,127);p[SN_FMDEC]=ss_range(r,5,20);
-        p[SN_NOISE]=ss_range(r,30,60);p[P_E5]=ss_range(r,20,60);p[SN_PDEC]=ss_range(r,6,16);
-        p[P_E6]=ss_range(r,50,80);p[P_E7]=ss_range(r,10,30);
-        p[P_DEC]=ss_range(r,58,74);p[P_REL]=ss_range(r,40,62);break;
-    case 3:   /* TICK: a short metal tick */
-        p[P_E0]=ss_range(r,20,60);p[SN_RATIO]=harm[2u+ss_rand(r)%3u];p[P_E2]=ss_range(r,80,127);p[SN_FMDEC]=ss_range(r,4,14);
-        p[SN_NOISE]=ss_range(r,0,20);p[P_E5]=ss_range(r,40,100);p[SN_PDEC]=ss_range(r,2,8);p[P_E6]=ss_range(r,90,127);
-        p[SN_BMIX]=ss_range(r,0,40);
-        p[P_DEC]=ss_range(r,48,60);p[P_REL]=ss_range(r,36,52);break;
-    case 4:   /* SWELL: hiss rising, then gone */
-        p[SN_NOISE]=ss_range(r,80,127);p[P_E5]=0;p[P_E0]=ss_range(r,0,16);p[P_E6]=ss_range(r,60,100);
-        p[P_ATK]=ss_range(r,68,84);p[P_DEC]=ss_range(r,60,72);p[P_REL]=ss_range(r,40,60);break;
-    default:  /* BROKEN: heavy FM, a broken fast arp in the scale, crushed */
-        p[P_E0]=ss_range(r,90,127);p[SN_RATIO]=harm[ss_rand(r)%NELEM(harm)];p[P_E2]=ss_range(r,60,127);p[SN_FMDEC]=ss_range(r,5,25);
-        p[SN_ALG]=5;p[SN_RATIO3]=ss_range(r,1,8);p[SN_NOISE]=ss_range(r,10,40);p[P_E6]=ss_range(r,70,110);p[P_E7]=ss_range(r,10,30);
-        p[P_DEC]=ss_range(r,58,72);p[P_REL]=ss_range(r,40,60);break;
-    }
-    p[P_ED_FX]=trim[kind];
+    if(ss_chance(r,85)){p[SN_TMIX]=ss_range(r,20,70);p[SN_TDRIVE]=ss_range(r,15,45);p[SN_TTONE]=ss_range(r,55,95);
+        p[SN_TWOW]=ss_range(r,4,20);p[SN_TFLUT]=ss_range(r,2,10);}else p[SN_TMIX]=0;
+    if(ss_chance(r,25)){p[SN_BMIX]=ss_range(r,8,35);p[SN_BBITS]=ss_range(r,8,12);p[SN_BRATE]=ss_range(r,2,8);p[SN_BTONE]=ss_range(r,70,110);}
+    else p[SN_BMIX]=0;
+    p[SN_NOISE]=(int16_t)clamp(p[SN_NOISE]+ss_range(r,2,10),0,127);
+    if(p[P_E6]>85)p[P_E6]=ss_range(r,60,85);
+    p[P_E7]=(int16_t)clamp(p[P_E7]+ss_range(r,0,12),0,127);
 }
 /* (2026-11-10, the owner: SY/CH sometimes came out far too loud) the level a K2 sound's own space and sustain add:
  * a wet sum (REV + DLY) past 90, a long delay feedback, a sustain past 90; in TRIM steps (1/2 dB), never up */
@@ -229,10 +182,8 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
         p[SN_PDEC]=ss_range(&r,8,22);p[SN_FMDEC]=ss_range(&r,30,75);p[SN_FILTER]=1;
         p[SN_RESO]=ss_range(&r,0,15);p[P_E6]=ss_range(&r,73,118);p[P_ATK]=ss_range(&r,0,10);
         p[P_DEC]=ss_range(&r,family==2?75:34,family==2?89:71);
-    } else if(channel==6u&&stattic_sy_fx_turn(&r)){   /* (SY: an 8-bit / FX sound, one turn in four) */
-        snow_design_sy_fx(&r,p);
-    } else if(channel==6u&&ss_chance(&r,20)){           /* (2026-11-10, the owner) SY: a percussive effect, one turn in seven or so */
-        snow_design_sy_perc(&r,p);percfx=1;
+    } else if(channel==6u){                           /* (2026-12-13, the owner) SY: percussion and noises, lo-fi */
+        snow_design_sy_lofi(&r,p);percfx=1;
     } else if(channel>=5u){ /* KEYS (SY, CH): electric pianos, organs, glassy and soft keys */
         if(channel==6u)p[P_ED_FX]=0;                  /* (SY: a keys sound, no FX trim) */
         static const uint8_t waves[]={0,0,0,1,5,4,2};static const uint8_t ratios[]={16,16,16,32,32,48,56,64,112};
@@ -258,7 +209,11 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
         static const int8_t style_trim[8]={-3,0,2,2,-5,3,0,0};      /* (SY: their loudness against each other) */
         uint32_t x=(uint32_t)ss_range(&r,0,99);keys_style=0;
         while(keys_style<6&&x>=style_w[keys_style]){x-=style_w[keys_style];keys_style++;}
-        if(channel==5u&&ss_chance(&r,30))keys_style=7;          /* (2026-11-10, the owner) CH: a PAD, one turn in three or so */
+        if(channel==5u){                               /* (2026-12-13, the owner) CH: mostly scapes and pads */
+            static const uint8_t cw[8]={30,8,0,4,3,0,10,45};   /* SCAPE DARK PLUCK MALLET BELL BLIP OPEN PAD */
+            uint32_t y=(uint32_t)ss_range(&r,0,99);keys_style=0;
+            while(keys_style<7&&y>=cw[keys_style]){y-=cw[keys_style];keys_style++;}
+        }
         static const uint8_t harm[]={16,16,32,32,48},mallet[]={48,64,64,112},bell[]={56,56,88,112,112};
         switch(keys_style){
         case 0:                                                  /* SCAPE: slow, smooth, dark, held */
@@ -374,6 +329,7 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
             p[SN_TWOW]=ss_range(&r,6,22);p[SN_TFLUT]=ss_range(&r,2,10);
         }
         stattic_k2_style=(int8_t)(percfx?9:st);
+        if(channel==5u)snow_design_ch_lofi(&r,p);
     }
     if(channel==6u)p[P_ED_FX]=(int16_t)clamp(p[P_ED_FX]+stattic_space_trim(p),-64,63);   /* (CH: in stattic_runtime, with its own) */
     if(channel>=5u&&!percfx){                            /* (2026-11-10, the owner) SY, CH: the shortest sounds last ~0.7-1 s, and

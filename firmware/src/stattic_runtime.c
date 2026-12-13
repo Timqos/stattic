@@ -99,6 +99,12 @@ static void stattic_key_unify(void)
     uint32_t k=0;while(k<NPART&&trk[k].p[P_SCALE]<=0)k++;            /* (a part with a scale; else C minor's degrees) */
     if(k<NPART)stattic_key_set(trk[k].p[P_ROOT],trk[k].p[P_SCALE]);else stattic_key_set(trk[0].p[P_ROOT],2);
 }
+/* (2026-12-13) power-on: SY's sound a percussion family (its factory presets are keys) */
+static void stattic_sy_boot_sound(void)
+{
+    uint32_t own[ST_PARAM_WORDS];int16_t p[P_COUNT];
+    memcpy(p,trk[1].p,sizeof p);snow_design_section(&trk[1],6,FAM_EDIT,own,p);memcpy(trk[1].p,p,sizeof p);
+}
 static void stattic_capture(uint32_t k,stattic_snapshot_t *s)
 {
     track_t *t=&trk[k];
@@ -388,6 +394,41 @@ static void stattic_parameter_locks(track_t *t,stattic_pattern_t *p,const int16_
     }
     (void)role;
 }
+/* (2026-12-13, the owner) SY: every 3-4 steps (on a hit) the sound changes by a lock or two, so the hits sound
+ * like other instruments playing: another FM colour (RATIO with TONE), noise, BRIGHT (dark, lo-fi), a long or a
+ * short DECAY, a pitch drop, DRIVE, another WAVE, HAMMER, AIR. The values are drawn whole, not near the base;
+ * the locks hold to the next hit (seq.c lock_step). K1 and K2 draw them anew */
+static void stattic_sy_locks(track_t *t,stattic_pattern_t *p,const int16_t *base,uint32_t *r)
+{
+    static const uint8_t ratios[7]={16,32,48,64,80,96,112},waves[4]={0,1,3,5};
+    uint32_t made=0,next=snow_int(r,0,3);
+    for(uint32_t i=0;i<NLOCK;i++)p->lock[i].step=LOCK_FREE;
+    for(uint32_t step=0;step<NSTEP&&made<NLOCK;step++){
+        if(!stattic_step_on(&p->step[step])||step<next)continue;
+        next=step+snow_int(r,3,4);
+        uint32_t count=snow_prob(r,45)?2u:1u,used=0;
+        for(uint32_t c=0;c<count&&made<NLOCK;c++){
+            uint32_t pick;do pick=snow_int(r,0,8);while((used>>pick)&1u);used|=1u<<pick;
+            uint32_t id;int32_t v;
+            switch(pick){
+            case 0:id=SN_RATIO;v=ratios[snow_int(r,0,6)];
+                if(made+1u<NLOCK)p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)P_E0,(int16_t)snow_int(r,30,100)};
+                break;
+            case 1:id=SN_NOISE;v=(int32_t)snow_int(r,0,110);break;
+            case 2:id=P_E6;v=(int32_t)snow_int(r,25,90);break;
+            case 3:id=P_DEC;v=snow_prob(r,50)?(int32_t)snow_int(r,96,110):(int32_t)snow_int(r,50,64);break;   /* long / short */
+            case 4:id=SN_PAMT;v=snow_prob(r,70)?-(int32_t)snow_int(r,3,14):0;break;
+            case 5:id=P_E7;v=(int32_t)snow_int(r,0,45);break;
+            case 6:id=SN_WAVE1;v=waves[snow_int(r,0,3)];break;
+            case 7:id=P_E2;v=(int32_t)snow_int(r,0,80);break;
+            default:id=P_E5;v=(int32_t)snow_int(r,0,110);break;
+            }
+            const param_desc_t *d=track_desc(t,id);v=clamp(v,d->min,d->max);
+            if(v==base[id])v=clamp(v+(v>d->min+8?-8:8),d->min,d->max);
+            if(made<NLOCK)p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,(int16_t)v};
+        }
+    }
+}
 /* A lock's value: base moved by sp/3..sp (dir +1 up, -1 down, 0 either way;
  * turned round at the range's end), so it never equals what the step had. */
 static int16_t stattic_lock_val(const param_desc_t *d,int32_t base,int32_t sp,int32_t dir,uint32_t *r)
@@ -467,6 +508,7 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
     track_t candidate;stattic_snapshot_t next;uint32_t mask[ST_PARAM_WORDS]={0},what=0,f=STATTIC_GUARD_SAVE();
     stattic_change_t *q=&stattic_change[k];uint32_t prior=q->armed?q->serial:0;
     if(q->armed){next=q->value;memcpy(mask,q->mask,sizeof mask);what=q->what;}else stattic_capture(k,&next);
+    uint32_t armed_what=q->armed?q->what:0u;
     memset(&candidate,0,sizeof candidate);memcpy(candidate.p,next.p,sizeof candidate.p);memcpy(candidate.step,next.pattern.step,sizeof candidate.step);
     candidate.engine=candidate.eng_req=trk[k].engine;
     STATTIC_GUARD_RESTORE(f);
@@ -484,7 +526,8 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
             memcpy(next.pattern.micro,stattic_phrase_micro,sizeof next.pattern.micro);
         }
         for(uint32_t i=0;i<NLOCK;i++)next.pattern.lock[i].step=LOCK_FREE;
-        stattic_parameter_locks(&trk[k],&next.pattern,next.p,role,&seed);
+        if(k==1u)stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);   /* (SY: its sound changing every 3-4 steps) */
+        else stattic_parameter_locks(&trk[k],&next.pattern,next.p,role,&seed);
         snow_seed_put(&candidate,seed);
         const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
         for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}
@@ -525,7 +568,13 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         for(uint32_t i=0;i<ST_PARAM_WORDS;i++)mask[i]|=own[i];what|=ST_CHANGE_SOUND;
         if(knob==1u&&k!=TRK_DRUM&&!stattic_morph_ms(&trk[k]))what|=ST_CHANGE_FADE;   /* (the owner) K2's new sound enters softly
                                                                                      * (with MORPH it glides in instead) */
-        if(knob==1u&&k==1u)mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);   /* (SY: its 8-bit / FX sounds carry a TRIM) */
+        if(knob==1u&&k==1u){                             /* (SY: its sounds carry a TRIM; new locks with the new sound) */
+            mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);mask[SN_RATIO3/32u]|=1u<<(SN_RATIO3%32u);mask[SN_ALG/32u]|=1u<<(SN_ALG%32u);   /* (its family, no arp) */
+            uint32_t seed=snow_next_seed(snow_seed(&candidate));stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);snow_seed_put(&candidate,seed);
+            const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
+            for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}
+            what|=ST_CHANGE_PATTERN;
+        }
         if(knob==1u&&(k==1u||k==2u)){                    /* (2026-11-09) SY, CH: K2's sound brings its own space */
             static const uint8_t space[]={P_REV,P_DLY,P_CHOR,SN_RSIZE,SN_RDAMP,SN_RPRE,SN_RTYPE,SN_DSYNC,SN_DTIME,SN_DFB,SN_DCOLOR,SN_DWIDTH};
             for(uint32_t i=0;i<NELEM(space);i++)mask[space[i]/32u]|=1u<<(space[i]%32u);
@@ -533,11 +582,11 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         if(knob==1u&&(k==1u||k==2u)){                    /* (CH's PAD brings worn tape, SY's percussive effects a crusher;
                                                           * the next K2 sound without them takes them off again; K4 keeps its own) */
             static const uint8_t tape[]={SN_TMIX,SN_TDRIVE,SN_TTONE,SN_TWOW,SN_TFLUT},crush[]={SN_BMIX,SN_BBITS,SN_BRATE,SN_BTONE};
-            uint32_t bring=k==2u&&stattic_k2_style==7?1u:k==1u&&stattic_k2_style==9?2u:0u;
-            if(bring==1u)for(uint32_t i=0;i<NELEM(tape);i++)mask[tape[i]/32u]|=1u<<(tape[i]%32u);
-            if(bring==2u)for(uint32_t i=0;i<NELEM(crush);i++)mask[crush[i]/32u]|=1u<<(crush[i]%32u);
-            if((stattic_k2_lofi[k]&1u)&&bring!=1u){next.p[SN_TMIX]=0;mask[SN_TMIX/32u]|=1u<<(SN_TMIX%32u);}
-            if((stattic_k2_lofi[k]&2u)&&bring!=2u){next.p[SN_BMIX]=0;mask[SN_BMIX/32u]|=1u<<(SN_BMIX%32u);}
+            uint32_t bring=3u;                           /* (2026-12-13: SY's and CH's every sound is lo-fi: both, always) */
+            if(bring&1u)for(uint32_t i=0;i<NELEM(tape);i++)mask[tape[i]/32u]|=1u<<(tape[i]%32u);
+            if(bring&2u)for(uint32_t i=0;i<NELEM(crush);i++)mask[crush[i]/32u]|=1u<<(crush[i]%32u);
+            if((stattic_k2_lofi[k]&1u)&&!(bring&1u)){next.p[SN_TMIX]=0;mask[SN_TMIX/32u]|=1u<<(SN_TMIX%32u);}
+            if((stattic_k2_lofi[k]&2u)&&!(bring&2u)){next.p[SN_BMIX]=0;mask[SN_BMIX/32u]|=1u<<(SN_BMIX%32u);}
             stattic_k2_lofi[k]=(uint8_t)bring;
         }
         if(knob==3u&&k<3u)stattic_k2_lofi[k]=0;
@@ -549,8 +598,11 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
     }
     f=STATTIC_GUARD_SAVE();
     if(!prior||!q->armed||q->serial!=prior)stattic_undo_mark(&trk[k],(stattic_action+=4u)|3u);
-    if(k<3u&&knob>=1u&&knob<=3u&&!(what&(ST_CHANGE_PATTERN|ST_CHANGE_SHOTS)))stattic_pub_glide=1;
-    if(k<3u&&knob>=1u&&knob<=3u&&!(what&(ST_CHANGE_PATTERN|ST_CHANGE_SHOTS))&&song.playing){   /* (MORPH: on the START grid) */
+    uint32_t solid=what&(ST_CHANGE_PATTERN|ST_CHANGE_SHOTS);
+    if(k==1u&&knob==1u&&!(armed_what&ST_CHANGE_PATTERN))solid&=~(uint32_t)ST_CHANGE_PATTERN;   /* (SY's K2: its pattern change is
+                                                                                       * only the locks, the notes stay: it glides) */
+    if(k<3u&&knob>=1u&&knob<=3u&&!solid)stattic_pub_glide=1;
+    if(k<3u&&knob>=1u&&knob<=3u&&!solid&&song.playing){   /* (MORPH: on the START grid) */
         static const uint8_t grid[4]={1,2,4,16};uint32_t g=grid[(uint32_t)trk[k].p[SN_MORPH_START]&3u],now=stattic_now16();
         stattic_pub_at16=(now/g+1u)*g;stattic_pub_fine=1;
     }

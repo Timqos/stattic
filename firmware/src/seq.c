@@ -1179,6 +1179,10 @@ static int project_empty(void)
  * sound parameters lock (p_lockable): the sequencer's, the arp's, the key's and the voice mode's do not. */
 static int p_lockable(uint32_t id)
 {
+#if FELUCCA_STATTIC
+    if (id == SN_RATIO || id == SN_NOISE || id == SN_WAVE1 || id == SN_PAMT || id == SN_PDEC || id == SN_FMDEC)
+        return 1;                                 /* (2026-12-13: SY's locks change the instrument) */
+#endif
     return id <= P_LD_AMP || id == P_SGATE || (id >= P_DIST && id <= P_REV) || id == P_GLIDE || id == P_PAN ||
            id == P_DETUNE || (id >= P_SLCR && id <= P_SLDEPTH) || (id >= P_E0 && id <= P_E7) || id == P_TFLT ||
            (id >= P_IA && id <= P_IMIX);   /* 2.6: the INSERT's values and MIX */
@@ -1220,6 +1224,15 @@ static void locks_clear(track_t *t)          /* no lock, no nudge (an empty patt
 static void lock_step(track_t *t, uint32_t idx)
 {
     uint32_t i, k, n = 0;
+#if FELUCCA_STATTIC
+    if (!is_drum(t) && trk_index(t) < 3u && !(t->step[idx % NSTEP].time == ST_NOTE && t->step[idx % NSTEP].n)) {
+        for (k = 0; k < NLOCK && t->lock[k].step != idx; k++)
+            ;
+        if (k == NLOCK)
+            return;                               /* (2026-12-13: BS, SY, CH: a lock holds through its note's tie and
+                                                   * tail, to the next note, not the next step) */
+    }
+#endif
     for (i = 0; i < t->lk_n && i < NLOCK; i++) {      /* in force, no lock here: back to the base (or the knob) */
         uint32_t p = t->lk_param[i] % P_COUNT, has = 0;
         for (k = 0; k < NLOCK; k++)

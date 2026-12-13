@@ -190,6 +190,7 @@ UI_SMALL static void felucca_init(void)
     song.sel = 0;
     song.master_q12 = 2048;
 #if FELUCCA_STATTIC
+    stattic_sy_boot_sound();                           /* (2026-12-13: SY starts as percussion, not a keys preset) */
     stattic_runtime_init();song.sel=TRK_DRUM;
 #endif
     autosave_resume();                        /* the project as it was left (project.c) */
