@@ -40,8 +40,12 @@ int main(int argc,char **argv)
     key(1);frames(2);assert(song.solo==(1u<<TRK_DRUM));
     song.solo=0;TDRUM->p[P_MUTE]=0;
     stattic_home_page=3;encs[panel.enc[EN_K2]]=1;frame();frames(2);assert(stattic_current[0]==1);
-    stattic_home_page=1;encs[panel.enc[EN_K2]]=1;frame();frames(2);
-    for(uint32_t l=0;l<16;l++)assert(stattic_pick_ok(stattic_drum_pick[l],ST_LANE_CATEGORY[l]));
+    {   /* HOME 2 on DR: K2 mutates the top rhythm (hats, percussion), the sounds stay */
+        uint32_t d0[16];dstep_t p0[NSTEP];memcpy(d0,stattic_drum_dna,sizeof d0);memcpy(p0,TDRUM->dstep,sizeof p0);
+        stattic_home_page=1;encs[panel.enc[EN_K2]]=1;frame();frames(2);
+        assert(!memcmp(d0,stattic_drum_dna,sizeof d0));
+        assert(stattic_change[TRK_DRUM].armed||memcmp(p0,TDRUM->dstep,sizeof p0));
+    }
     {   /* HOME 6 PROJECTS (the harness's slots: A and B saved): K1 picks B; K2, K4, K3 each act on their second turn */
         stattic_home_page=SN_HOME_PROJ;song.playing=0;frames(2);
         encs[panel.enc[EN_K1]]=1;frame();assert(stattic_proj_sel==1);

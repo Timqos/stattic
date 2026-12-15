@@ -100,7 +100,8 @@ static void stattic_home_input(uint32_t *pressed)
             const param_desc_t *d=track_desc(TSEL,id);uint32_t f=STATTIC_GUARD_SAVE();
             TSEL->p[id]=(int16_t)clamp(TSEL->p[id]+s,d->min,d->max);stattic_touch(TSEL,id);STATTIC_GUARD_RESTORE(f);
         }else if(stattic_home_page==1u){
-            stattic_prepare_scope(k,knob);
+            stattic_dr_turn=(int8_t)clamp(s,-40,40);   /* (2026-12-16: DR's knobs mutate right, go back left) */
+            stattic_prepare_scope(k,knob);stattic_dr_turn=0;
         }
         else if(stattic_home_page==2u){
             static const uint8_t ids[]={P_LEVEL,P_PAN,SN_DJ_FILTER,SN_WIDTH};uint32_t id=ids[knob];

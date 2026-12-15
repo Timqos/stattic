@@ -101,7 +101,7 @@ UI_SMALL static void st_sound_name(char *pn)       /* the selected channel's sou
     const engine_t *e = ENGINES[TSEL->eng_req % NENGINES];
     pn[0] = 0;
     if (is_drum(TSEL))
-        str_cpy(pn, DRUM_KIT_NAMES[drum_kit()], 16);
+        stattic_sound_name(TSEL, pn);                  /* (2026-12-16: BITS and its hex) */
     else if (TSEL == &trk[1] || (TSEL == &trk[2] && (uint32_t)(TSEL->p[SN_RATIO3] - 100) < 16u))
         stattic_sound_name(TSEL, pn);                  /* (2026-12-13: SY's, CH's family) */
     else if (user_of(TSEL) < UP_SLOTS)

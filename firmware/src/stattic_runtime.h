@@ -15,7 +15,7 @@ typedef struct {
 typedef struct {
     int16_t p[P_COUNT];
     stattic_pattern_t pattern;
-    uint8_t shots[16];
+    uint32_t dna[16];                                /* (2026-12-16) DR: its sounds' genomes */
     int16_t offset[4];
     uint8_t slot;
 } stattic_snapshot_t;

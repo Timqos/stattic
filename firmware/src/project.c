@@ -71,8 +71,9 @@ typedef struct {
      * so the complete three-pattern bank is one atomic A/B flash object. */
     stattic_pattern_t other[NTRK][ST_PATTERNS-1u];
     int16_t offset[NTRK][4];
-    uint8_t current[NTRK],shots[16],macro[NTRK],control;
+    uint8_t current[NTRK],shots[16],macro[NTRK],control;   /* (shots: until 2026-12-16, the drums' picks; kept 0) */
     int8_t tune[DRUM_LANES],decay[DRUM_LANES];
+    uint32_t dna[16];                          /* (2026-12-16) DR's sounds: their genomes (stattic_drum_select.c) */
 #endif
     uint32_t sum;
 } project_t;
@@ -400,6 +401,27 @@ UI_SMALL static int proj_import(project_t *q, const void *b, int n)
         return 1;
     }
 #if FELUCCA_STATTIC
+    /* (2026-12-16) a STATTIC project from before the drums' genomes: the same up to them, its sum there. Its
+     * drums get sounds made from their old picks (each lane its own, as before: the same project, the same kit) */
+    {
+        const uint32_t at = (uint32_t)__builtin_offsetof(project_t, dna);
+        const project_t *o = (const project_t *)b;
+        uint32_t sum;
+        if (n == (int)(at + 4u) && o->magic == PROJ_MAGIC && o->size == at + 4u) {
+            memcpy(&sum, (const uint8_t *)b + at, 4);
+            if (sum == proj_hash(b, at)) {
+                memcpy(q, b, at);
+                q->size = sizeof *q;
+                for (uint32_t l = 0; l < 16u; l++) {
+                    uint32_t r = 0x9e3779b9u ^ (uint32_t)o->shots[l] * 2654435761u ^ (l + 1u) * 0x85ebca77u;
+                    q->dna[l] = stattic_dna_new(l, &r);
+                }
+                memset(q->shots, 0, sizeof q->shots);
+                q->sum = proj_sum(q);
+                return 1;
+            }
+        }
+    }
     return 0; /* Never reinterpret a native SLOOP/Skiff project as STATTIC. */
 #else
     return proj_from_v5(q, (const project_v5_t *)b, n) || proj_from_v4(q, (const project_v4_t *)b, n) ||
@@ -511,7 +533,7 @@ UI_SMALL static void proj_capture(project_t *p)        /* what is playing now, a
         for(uint32_t slot=0;slot<ST_PATTERNS;slot++)if(slot!=p->current[i])
             p->other[i][out++]=stattic_banks[i][slot];
     }
-    memcpy(p->shots,stattic_drum_pick,sizeof p->shots);
+    memset(p->shots,0,sizeof p->shots);memcpy(p->dna,stattic_drum_dna,sizeof p->dna);
     memcpy(p->offset,snow_offset,sizeof p->offset);
     memcpy(p->macro,stattic_macro,sizeof p->macro);
     memcpy(p->tune,drum_tune,sizeof p->tune);
@@ -541,9 +563,9 @@ static void proj_apply(const project_t *p, int all)
     for(i=0;i<DRUM_LANES;i++) {
         drum_tune[i]=(int8_t)clamp(p->tune[i],-8,7);
         drum_dec[i]=(int8_t)clamp(p->decay[i],-4,3);
-        uint32_t shot=p->shots[i],cat=ST_LANE_CATEGORY[i];
-        stattic_drum_pick[i]=(uint8_t)(stattic_pick_ok(shot,cat)?shot:cat*10u);
+        stattic_drum_dna[i]=p->dna[i];
     }
+    stattic_dr_hist_clear();                            /* (DR's knobs: their histories anew) */
     stattic_control_mask=p->control&15u;
 #else
     drum_tw_get(p);                                     /* (2.7) the drum sounds' TUNE and DECAY: a load and a section */

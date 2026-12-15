@@ -95,12 +95,22 @@ static int32_t drum_set(void)
  * (the sampled kits: their samples; the synthesised kits: drum_synth.c DS_MAP). A black key plays
  * the lane of the white key left of it (two fingers on one sound). */
 static const uint8_t LANE_NOTE[DRUM_LANES] = {36, 35, 38, 39, 42, 46, 44, 37, 40, 43, 48, 49, 51, 70, 63, 56};
+#if FELUCCA_STATTIC
+/* (2026-12-16) STATTIC DR: the sounds on the first 16 keys (stattic_drum_catalog.h), white and black */
+static const char *const LANE_NAME[DRUM_LANES] = {
+    "KICK", "LOW", "SNARE", "PERC 1", "SNARE 2", "PERC 2", "HAT 1", "HAT 2",
+    "PERC 3", "HAT 3", "PERC 4", "PERC 5", "PERC 6", "PERC 7", "PERC 8", "PERC 9"};
+static const char *const LANE_SHORT[DRUM_LANES] = {
+    "kick", "low", "snare", "prc 1", "snr 2", "prc 2", "hat 1", "hat 2",
+    "prc 3", "hat 3", "prc 4", "prc 5", "prc 6", "prc 7", "prc 8", "prc 9"};
+#else
 static const char *const LANE_NAME[DRUM_LANES] = {
     "KICK", "KICK 2", "SNARE", "CLAP", "HAT", "OPEN HAT", "PEDAL", "RIM",
     "SNARE 2", "LOW TOM", "HI TOM", "CRASH", "RIDE", "SHAKER", "CONGA", "COWBELL"};
 static const char *const LANE_SHORT[DRUM_LANES] = {           /* 5 characters: tiles, dials */
     "kick", "kick2", "snare", "clap", "hat", "open", "pedal", "rim",
     "snr 2", "tom l", "tom h", "crash", "ride", "shake", "conga", "bell"};
+#endif
 /* a GM note (MIDI in, old projects) -> its lane: the nearest sound of the 16 (35..81; below: kick, above: shaker) */
 static const uint8_t LANE_OF_GM[81 - 35 + 1] = {
     /* 35 */ 1, 0, 7, 2, 3, 8, 9, 4, 9, 6,
@@ -131,6 +141,12 @@ static uint32_t lane_of_note(uint32_t note)
 {
     return note < 35u ? 0u : note > 81u ? 13u : LANE_OF_GM[note - 35u];
 }
+#if FELUCCA_STATTIC
+/* (2026-12-16) STATTIC: the lane of key k is k (F3 .. G#4, white and black); the keys above, A4 .. G5, the same
+ * sounds an octave down (white on white, black on black) */
+static uint32_t lane_of_key(uint32_t k) { return k < 16u ? k : (k - 12u) & 15u; }
+static uint32_t key_of_lane(uint32_t l) { return l & 15u; }
+#else
 /* the lane of key k (0 = F3 .. 26 = G5): white keys in order, a black key the white key left of it */
 static uint32_t lane_of_key(uint32_t k)
 {
@@ -146,6 +162,8 @@ static uint32_t key_of_lane(uint32_t l)
     static const uint8_t K[7] = {0, 2, 4, 6, 7, 9, 11};      /* F G A B C D E */
     return (l / 7u) * 12u + K[l % 7u];
 }
+
+#endif
 
 /* drum steps: a lane's bit, level, ratchet */
 static int dstep_has(const dstep_t *s, uint32_t l) { return (s->on[(l >> 3) & 1u] >> (l & 7u)) & 1u; }
@@ -288,20 +306,21 @@ static void __attribute__((noinline)) drum_synth_on(uint32_t note, uint32_t vel,
     }
 }
 #if FELUCCA_STATTIC
-/* (2026-11-09, the owner) STATTIC DR: a synthesised micro drum, the lane's sound built from its seed
- * (stattic_micro_make), shaped by HOME DR K3 BEND and K4 LENGTH (64: as drawn) and a little different
- * every hit (a few cents and the click). Each voice keeps its sound: its dsv_t points at it */
+/* (2026-11-09, the owner) STATTIC DR: a synthesised drum, the lane's sound made from its genome (2026-12-16:
+ * stattic_fx_make), shaped by HOME DR K3 BEND and K4 LENGTH (64: as made) and a little different every hit (a few
+ * cents and the click). Each voice keeps its sound: its dsv_t points at it. The hats (B3 C4 D4) are one instrument:
+ * a hat cuts the one still sounding */
 static dsnd_t stattic_micro_snd[NDRUM];
 static uint32_t stattic_micro_jit = 0x2545f491u;
 static void __attribute__((noinline)) stattic_micro_on(uint32_t lane, uint32_t note, uint32_t vel)
 {
     voice_t *v;
-    uint32_t i, crush, x;
+    uint32_t i, crush, x, stut;
     dsnd_t *d;
     int32_t bend = stattic_drum_macro(TDRUM, 2) - 64, len = stattic_drum_macro(TDRUM, 3) - 64, tune16;
-    if (note == 42u || note == 44u)                 /* hi-hat choke */
+    if (ST_LANE_CATEGORY[lane & 15u] == ST_ROLE_HAT)   /* the hat choke */
         for (i = 0; i < NDRUM; i++)
-            if (drums.v[i].active && drums.v[i].note == 46u) {
+            if (drums.v[i].active && drums.v[i].note != note && ST_LANE_CATEGORY[lane_of_note(drums.v[i].note)] == ST_ROLE_HAT) {
                 drums.v[i].active = 0;
                 drums.tail += drums.v[i].s[7];
             }
@@ -317,8 +336,7 @@ static void __attribute__((noinline)) stattic_micro_on(uint32_t lane, uint32_t n
     drums.synth[i] = 1;
     drums.kit[i] = (uint8_t)DRUM_STATTIC;
     d = &stattic_micro_snd[i];
-    crush = stattic_micro_make(d, lane, stattic_drum_pick[lane]);
-    d->level = (uint8_t)clamp((int32_t)d->level + 28, 0, 255);   /* (2026-11-10, the owner: the drums sat far back) +7 dB: about the sampled kit's loudness, the limiter no busier */
+    crush = stattic_fx_make(d, lane, stattic_drum_dna[lane & 15u], &stut);
     d->decay = (uint8_t)clamp((int32_t)d->decay + len / 3, 0, 127);
     d->ndec = (uint8_t)clamp((int32_t)d->ndec + len / 3, 0, 127);
     if (bend > 0 && d->wave)
@@ -331,6 +349,8 @@ static void __attribute__((noinline)) stattic_micro_on(uint32_t lane, uint32_t n
     tune16 = drum_tune[lane & 15u] * 16 + (int32_t)(x % 5u) - 2;
     d->click = (uint8_t)clamp((int32_t)d->click * (int32_t)(12u + (x >> 8) % 9u) / 16, 0, 127);
     ds_on_one(&drums.ds[i], d, 0, crush, note, vel, tune16, (uint32_t)(drum_dec[lane & 15u] + 4));
+    if (stut & 255u)                                /* (its stutter: ~45-90 ms apart, each softer) */
+        ds_stutter(&drums.ds[i], stut & 255u, (stut >> 8) * (FS / 1000u), 150u);
 }
 #endif
 /* the editor's audition (editor_dsyn.c DSYN_PLAY): queued, played by the audio ISR (drum_audition_poll) */
@@ -366,9 +386,8 @@ static void drum_on(uint32_t note, uint32_t vel)
         uint32_t lane=lane_of_note(note);
         if(note==76u||note==77u)return;
         note=LANE_NOTE[lane];
-        if(!trk_silent(TDRUM)){stattic_scene_notes|=8u;if(ST_LANE_CATEGORY[lane]==2u)stattic_scene_hats++;}
-        if(stattic_pick_user(stattic_drum_pick[lane]))zid=stattic_shot_zone(stattic_drum_pick[lane],ST_LANE_CATEGORY[lane]);
-        if(zid<0){stattic_micro_on(lane,note,vel);return;}   /* (2026-11-09) the synthesised micro drums */
+        if(!trk_silent(TDRUM)){stattic_scene_notes|=8u;if(ST_LANE_CATEGORY[lane]==ST_ROLE_HAT)stattic_scene_hats++;}
+        stattic_micro_on(lane,note,vel);return;      /* (2026-12-16) the made sounds (stattic_drum_select.c) */
     }else
 #endif
     if (kit >= DRUM_SYN) {                          /* SYN1..SYN4: your synthesised kit */

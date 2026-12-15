@@ -6,6 +6,7 @@ static int stattic_step_on(const step_t *s) { return s->time==ST_NOTE&&s->n; }
 #include "stattic_phrase.c"
 #include "stattic_random.c"
 #include "stattic_idm.c"
+#include "stattic_dr_mutate.c"
 
 typedef struct { stattic_snapshot_t value;uint32_t session;uint8_t track; } stattic_undo_t;
 /* Split fixed undo storage across the two native RAM regions. No allocation
@@ -113,7 +114,7 @@ static void stattic_capture(uint32_t k,stattic_snapshot_t *s)
     track_t *t=&trk[k];
     for(uint32_t id=0;id<P_COUNT;id++)s->p[id]=stattic_base_value(t,id);
     stattic_pattern_capture(t,&s->pattern);memcpy(s->offset,snow_offset[k],sizeof s->offset);
-    memcpy(s->shots,stattic_drum_pick,sizeof s->shots);s->slot=stattic_current[k];
+    memcpy(s->dna,stattic_drum_dna,sizeof s->dna);s->slot=stattic_current[k];
 }
 static void stattic_mask_all(uint32_t *mask)
 {
@@ -124,6 +125,7 @@ static uint8_t stattic_pub_fine,stattic_pub_glide;static uint32_t stattic_pub_at
 static void stattic_publish(uint32_t k,const stattic_snapshot_t *s,const uint32_t *mask,uint32_t what,uint32_t bar)
 {
     stattic_change_t *q=&stattic_change[k];q->armed=0;
+    if(k==TRK_DRUM&&!stattic_dr_mutating)stattic_dr_hist_clear();   /* (2026-12-16: DR changed otherwise: its knobs' histories anew) */
     q->value=*s;memcpy(q->mask,mask,sizeof q->mask);q->what=(uint8_t)what;q->slot=s->slot;
     q->bar=bar;q->fine=stattic_pub_fine;q->at16=stattic_pub_at16;q->glide=stattic_pub_glide;stattic_pub_fine=stattic_pub_glide=0;q->serial=++stattic_serial;RING_PUBLISH();q->armed=1;
     stattic_revision++;stattic_ui_dirty=1;
@@ -285,10 +287,7 @@ static void stattic_runtime_tick(void)
             if(k==2u)t->p[P_CHORD]=t->p[SN_PLAY_MODE]?0:1;
         }
         if((q->what&ST_CHANGE_SHOTS)&&k==TRK_DRUM){
-            for(uint32_t l=0;l<16;l++){
-                uint8_t shot=q->value.shots[l];
-                stattic_drum_pick[l]=stattic_pick_ok(shot,ST_LANE_CATEGORY[l])?shot:(uint8_t)(ST_LANE_CATEGORY[l]*10u);
-            }
+            memcpy(stattic_drum_dna,q->value.dna,sizeof stattic_drum_dna);
             t->p[P_E0]=DRUM_STATTIC;
         }
         q->armed=0;stattic_revision++;stattic_ui_dirty=1;
@@ -531,28 +530,22 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         }
         for(uint32_t i=0;i<NLOCK;i++)next.pattern.lock[i].step=LOCK_FREE;
         if(k==1u||k==2u)stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);   /* (SY, CH: their sound changing every 3-4 steps) */
-        else stattic_parameter_locks(&trk[k],&next.pattern,next.p,role,&seed);
+        else if(k!=TRK_DRUM)stattic_parameter_locks(&trk[k],&next.pattern,next.p,role,&seed);   /* (2026-12-16: DR none, its keys vary) */
         snow_seed_put(&candidate,seed);
         const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
         for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}
         what|=ST_CHANGE_PATTERN|ST_CHANGE_SOUND;
     }else if(knob>=4u&&k==TRK_DRUM){
-        /* (the owner) HOME 2 on DR: K1 kick, K2 snare, K3 hat, K4 percussion. Each
-         * makes that category's sequence anew (its lanes only, as K1 made all four)
-         * and draws that category's shots; the other categories stay as they are */
-        uint32_t cat=knob-4u,seed=snow_next_seed(snow_seed(&candidate));
-        uint8_t shots[16],was[NSTEP];
-        for(uint32_t i=0;i<NSTEP;i++)was[i]=(uint8_t)stattic_cat_hits(&next.pattern.drum[i],cat,0);
-        uint32_t idm=(uint32_t)clamp(candidate.p[SN_G_COMPLEX],0,100);
-        uint32_t feel=cat==0u?stattic_feel_of(&next.pattern,(uint32_t)clamp(candidate.p[P_SLEN],1,NSTEP)):cat==1u?stattic_feel_pick(idm,&seed):ST_FEEL_BASE;
-        stattic_dr_make(&candidate,&next.pattern,cat,seed^((cat+1u)*977u),feel,&seed);
-        stattic_drum_locks(&trk[k],&next.pattern,next.p,cat,was,&seed);
-        memcpy(shots,next.shots,sizeof shots);stattic_drum_random(shots,&seed);
-        for(uint32_t l=0;l<16u;l++)if(ST_LANE_CATEGORY[l]==cat)next.shots[l]=shots[l];
+        /* (2026-12-16, the owner) HOME 2 on DR: K1 the low rhythm, K2 the top, K3 the white keys' sounds, K4 the
+         * black keys' (stattic_dr_mutate.c): right a small mutation (or forward again), left back */
+        uint32_t seed=snow_next_seed(snow_seed(&candidate)),len=(uint32_t)clamp(candidate.p[P_SLEN],1,NSTEP);
+        uint32_t did=stattic_dr_mutate(&next,knob-4u,stattic_dr_turn?stattic_dr_turn:1,len,&seed);
+        if(!did)return 1;                                       /* (the history's start: nothing to do) */
         snow_seed_put(&candidate,seed);
         const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
         for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}
-        what|=ST_CHANGE_PATTERN|ST_CHANGE_SHOTS|ST_CHANGE_SOUND;
+        what|=did|ST_CHANGE_SOUND;
+        stattic_dr_mutating=1;
     }else if(knob==3u&&k==0u){
         uint32_t seed=snow_next_seed(snow_seed(&candidate));
         stattic_bass_locks(&trk[k],&next.pattern,next.p,&seed);
@@ -561,7 +554,7 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}
         what|=ST_CHANGE_PATTERN|ST_CHANGE_SOUND;              /* (SOUND: only the seeds, the mask) */
     }else if(knob==1u&&k==TRK_DRUM){
-        uint32_t seed=snow_next_seed(snow_seed(&candidate));stattic_drum_random(next.shots,&seed);
+        uint32_t seed=snow_next_seed(snow_seed(&candidate));stattic_drum_random(next.dna,0xFFFFu,&seed);   /* (every sound new) */
         snow_seed_put(&candidate,seed);
         const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
         for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}
@@ -613,7 +606,7 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         static const uint8_t grid[4]={1,2,4,16};uint32_t g=grid[(uint32_t)trk[k].p[SN_MORPH_START]&3u],now=stattic_now16();
         stattic_pub_at16=(now/g+1u)*g;stattic_pub_fine=1;
     }
-    stattic_publish(k,&next,mask,what,stattic_when());
+    stattic_publish(k,&next,mask,what,stattic_when());stattic_dr_mutating=0;
     STATTIC_GUARD_RESTORE(f);return 0;
 }
 /* A whole-channel generation can straddle a bar while preparing. Stage

@@ -39,7 +39,7 @@ static uint32_t stattic_pending_mute_bits(void)
 static uint32_t stattic_pending_solo_bits(void) { return stattic_ms_pending?song.solo^stattic_ms_solo:0; }
 static void stattic_sound_name(const track_t *t,char *b)
 {
-    if(is_drum(t)){str_cpy(b,DRUM_KIT_NAMES[drum_kit()],20);return;}
+    if(is_drum(t)){stattic_drum_kit_name(b);return;}   /* (2026-12-16: BITS and its genomes' hex) */
     if(t==&trk[1]){int32_t f=t->p[SN_RATIO3]-100;str_cpy(b,f>=0&&f<12?ST_SY_NAMES[f]:"PERCUSSION",20);return;}   /* (2026-12-13) SY */
     if(t==&trk[2]){int32_t f=t->p[SN_RATIO3]-100;if(f>=0&&f<16){str_cpy(b,ST_CH_NAMES[f],20);return;}}   /* (2026-12-13) CH */
     if(t->user&&up_used(t->user-1u)){up_name(t->user-1u,b);return;}

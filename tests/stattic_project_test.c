@@ -18,7 +18,7 @@ int main(void)
         trk[k].p[SN_L2_DEPTH]=-21;trk[k].p[SN_DJ_FILTER]=-15;
     }
     trk[3].p[P_E1]=90;trk[3].p[P_E2]=45;trk[3].p[P_E3]=64;trk[3].p[P_E4]=70;
-    for(uint32_t i=0;i<16;i++)stattic_drum_pick[i]=(uint8_t)(ST_LANE_CATEGORY[i]*10u+8);
+    for(uint32_t i=0;i<16;i++)stattic_drum_dna[i]=0x9e3779b9u*(i+3u);
     drum_tune[0]=-3;drum_dec[1]=2;stattic_control_mask=5;
     project_t p,q;proj_capture(&p);assert(proj_ok(&p));assert(sizeof p<=12032);
     init();assert(proj_import(&q,&p,sizeof p));proj_apply(&q,1);
@@ -33,9 +33,18 @@ int main(void)
     }
     assert(trk[3].p[P_E1]==90&&trk[3].p[P_E2]==45&&trk[3].p[P_E3]==64&&trk[3].p[P_E4]==70);
     assert(drum_tune[0]==-3&&drum_dec[1]==2&&stattic_control_mask==5);
-    for(uint32_t i=0;i<16;i++)assert(stattic_drum_pick[i]==ST_LANE_CATEGORY[i]*10u+8);
+    for(uint32_t i=0;i<16;i++)assert(stattic_drum_dna[i]==0x9e3779b9u*(i+3u));
+    {   /* (2026-12-16) a project saved before the drums' genomes: everything as it was, the drums made from its picks */
+        static uint8_t old[sizeof(project_t)];uint32_t at=(uint32_t)__builtin_offsetof(project_t,dna);
+        memcpy(old,&p,at);((project_t *)old)->size=at+4u;for(uint32_t i=0;i<16;i++)((project_t *)old)->shots[i]=(uint8_t)(i*7u);
+        uint32_t sum=proj_hash(old,at);memcpy(old+at,&sum,4);
+        project_t r2;assert(proj_import(&q,old,(int)(at+4u)));assert(proj_ok(&q)&&!memcmp(q.t,p.t,sizeof p.t)&&!memcmp(q.other,p.other,sizeof p.other));
+        assert(proj_import(&r2,old,(int)(at+4u))&&!memcmp(q.dna,r2.dna,sizeof q.dna));       /* (the same each time) */
+        for(uint32_t i=1;i<16;i++)assert(q.dna[i]!=q.dna[i-1u]);
+        old[100]^=1;assert(!proj_import(&q,old,(int)(at+4u)));
+    }
     p.magic=PROJ_MAGIC_V5;p.sum=proj_sum(&p);assert(!proj_import(&q,&p,sizeof p));
     p.magic=PROJ_MAGIC;p.sum=proj_sum(&p);p.t[0].step[0].vel^=1;assert(!proj_import(&q,&p,sizeof p));
-    puts("project: all 12 patterns, shot selection, macros, signed parameters, control offsets; legacy/corruption rejected");
+    puts("project: all 12 patterns, drum genomes (and older projects' picks), macros, signed parameters, control offsets; legacy/corruption rejected");
     return 0;
 }

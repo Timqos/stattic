@@ -83,6 +83,9 @@ typedef struct {
     int32_t held, holdn;         /* crush: sample-and-hold */
     uint8_t crush, bursts, fmode;
     int8_t dk;                   /* (2.7) the DECAY's DECAY_K steps (the CLAP's tail after its bursts) */
+    uint8_t reps, rdec;          /* (STATTIC 2026-12-16) the stutter: hits still to come, each rdec/256 of the last */
+    uint16_t rlev;               /* the next repeat's level, Q8 */
+    uint32_t rgap, rnext;        /* samples between the repeats, the next one's time */
 } dsv_t;
 
 /* per-sample DECAY_K (Q16) -> per-block (CTL = 32 samples) by squaring five times */
@@ -191,10 +194,39 @@ static void ds_on(dsv_t *s, const dsnd_t *snd, uint32_t crush, uint32_t note, ui
     ds_on_one(s, &snd[lane], semi, crush, note, vel, tune16, dsel);
 }
 
+/* (STATTIC 2026-12-16, the owner: Fractal Bits) a sound that stutters: reps more hits, gap samples apart,
+ * each dec/256 as loud as the one before; the envelopes start again (pitch drop, click, noise, holds) */
+static void ds_stutter(dsv_t *s, uint32_t reps, uint32_t gap, uint32_t dec)
+{
+    s->reps = (uint8_t)reps;
+    s->rdec = (uint8_t)dec;
+    s->rlev = (uint16_t)dec;
+    s->rgap = s->rnext = gap;
+}
 /* one CTL block of control: the envelopes' targets at its end */
 static void ds_control(dsv_t *s)
 {
     const dsnd_t *d = s->d;
+    if (s->reps && s->t >= s->rnext) {                  /* a repeat: the envelopes from their tops, softer */
+        int32_t f = s->rlev;
+        s->reps--;
+        s->rnext += s->rgap;
+        s->rlev = (uint16_t)((f * s->rdec) >> 8);
+        s->amp = s->amp_to;
+        s->nz = s->nz_to;
+        s->ck = s->ck_to;
+        s->inc = s->inc_to;
+        s->amp_to = d->wave ? ((int32_t)d->tlev * 258 * f) >> 8 : 0;
+        s->nz_to = (d->src & 15u) ? ((int32_t)d->nlev * 258 * f) >> 8 : 0;
+        s->ck_to = ((int32_t)d->click * 258 * f) >> 8;
+        s->hold = ds_blocks(d->hold);
+        s->nhold = (d->src & DN_CLAP) ? 0 : ds_blocks(d->nhold);
+        s->pe = d->bend || d->fenv ? 32767 : 0;
+        s->inc_to = ds_inc(s->base16 + ((s->pe * (int32_t)d->bend * 16) >> 15));
+        if ((s->fmode & 3u) && d->fenv)
+            ds_filter(s);
+        return;
+    }
     s->amp = s->amp_to;
     s->nz = s->nz_to;
     s->ck = s->ck_to;
@@ -225,6 +257,8 @@ static int ds_alive(const dsv_t *s)
 {
     if ((s->d->src & DN_CLAP) && s->bursts < 4u)
         return 1;                                       /* bursts still to come */
+    if (s->reps)
+        return 1;                                       /* (a stutter's repeats to come) */
     return s->hold || s->amp > 8 || s->amp_to > 8 || s->nz > 8 || s->nz_to > 8 || s->ck > 8;
 }
 

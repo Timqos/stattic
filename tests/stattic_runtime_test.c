@@ -61,30 +61,92 @@ static void generated(void)
 }
 static void drums_catalog(void)
 {
-    init();uint8_t old[16];memcpy(old,stattic_drum_pick,sizeof old);
-    assert(!stattic_prepare(TRK_DRUM,1));assert(!memcmp(old,stattic_drum_pick,sizeof old));
+    /* (2026-12-16, the owner: Fractal Bits) DR's sounds are made from 32-bit genomes */
+    init();uint32_t old[16];memcpy(old,stattic_drum_dna,sizeof old);
+    assert(!stattic_prepare(TRK_DRUM,1));assert(!memcmp(old,stattic_drum_dna,sizeof old));   /* (queued: the next bar) */
     stattic_runtime_tick();
-    for(uint32_t i=0;i<16;i++)assert(stattic_pick_ok(stattic_drum_pick[i],ST_LANE_CATEGORY[i])&&!stattic_pick_user(stattic_drum_pick[i]));
-    assert(memcmp(old,stattic_drum_pick,sizeof old));
+    for(uint32_t i=0;i<16;i++)assert(stattic_drum_dna[i]!=old[i]);                     /* (PRESET: every sound new) */
     uint32_t r=123456;
     for(uint32_t attempt=0;attempt<500;attempt++){
-        uint8_t was[16];memcpy(was,stattic_drum_pick,sizeof was);
-        stattic_drum_random(stattic_drum_pick,&r);
-        for(uint32_t i=0;i<16;i++){
-            assert(stattic_pick_ok(stattic_drum_pick[i],ST_LANE_CATEGORY[i]));
-            assert(stattic_drum_pick[i]!=was[i]);                 /* (every turn a new sound) */
-        }
+        uint32_t was[16];memcpy(was,stattic_drum_dna,sizeof was);
+        uint32_t mask=attempt&1u?ST_WHITE_LANES:ST_BLACK_LANES;
+        stattic_drum_random(stattic_drum_dna,mask,&r);
+        for(uint32_t i=0;i<16;i++)assert(((mask>>i)&1u)?stattic_drum_dna[i]!=was[i]:stattic_drum_dna[i]==was[i]);
     }
-    /* a seed makes the same sound every time, of its lane's category, in range */
-    for(uint32_t lane=0;lane<16;lane++)for(uint32_t pick=0;pick<256;pick+=7){
-        if(stattic_pick_user(pick))continue;
-        dsnd_t a,b;uint32_t ca=stattic_micro_make(&a,lane,pick),cb=stattic_micro_make(&b,lane,pick);
-        assert(ca==cb&&!memcmp(&a,&b,sizeof a));
+    /* a genome makes the same sound every time, in range, short (the kick and the low one longer); a mutation is
+     * one or two fields one step */
+    uint32_t stutters=0,n=0;
+    for(uint32_t lane=0;lane<16;lane++)for(uint32_t k=0;k<4000;k++){
+        uint32_t g=stattic_dna_new(lane,&r),sa,sb;
+        dsnd_t a,b;uint32_t ca=stattic_fx_make(&a,lane,g,&sa),cb=stattic_fx_make(&b,lane,g,&sb);
+        assert(ca==cb&&sa==sb&&!memcmp(&a,&b,sizeof a));
         dsnd_t f=a;dsu_fix_sound(&f);assert(!memcmp(&a,&f,sizeof a));
+        uint32_t role=ST_LANE_CATEGORY[lane];
+        if(role==ST_ROLE_KICK)assert(a.wave&&a.pitch<=40u&&!(sa&255u));
+        if(role==ST_ROLE_HAT)assert(!a.wave&&a.src&&a.ndec<=16u+45u+8u);
+        if(role==ST_ROLE_PERC&&lane!=1u)assert(a.decay<=21u+45u);
+        assert((sa&255u)<=3u&&(sa>>8)>=35u&&(sa>>8)<=90u);
+        stutters+=(sa&255u)!=0u;n++;
+        uint32_t m=stattic_dna_mutate(g,1,&r),diff=0;
+        for(uint32_t fi=0;fi<GF_N;fi++)if(st_gf(m,fi)!=st_gf(g,fi)){diff++;
+            if(fi!=GF_BODY&&fi!=GF_NOISE){int32_t d=(int32_t)st_gf(m,fi)-(int32_t)st_gf(g,fi);assert(d==1||d==-1);}}
+        assert(diff<=1u);
     }
-    stattic_drum_pick[0]=127;drum_on(36,100);              /* a missing user shot: the synthesised sound */
-    assert(drums.v[0].active&&drums.synth[0]);
-    puts("DR: micro drum seeds: every turn new, reproducible, in range; missing user shot falls back to synth");
+    assert(stutters>n/10u&&stutters<n/3u);
+    /* the hats are one instrument: a hat cuts the one still sounding; another sound does not */
+    memset(&drums,0,sizeof drums);
+    drum_on(LANE_NOTE[6],100);drum_on(LANE_NOTE[11],100);drum_on(LANE_NOTE[7],100);
+    uint32_t hats=0,others=0;
+    for(uint32_t v=0;v<NDRUM;v++)if(drums.v[v].active){if(ST_LANE_CATEGORY[lane_of_note(drums.v[v].note)]==ST_ROLE_HAT)hats++;else others++;}
+    assert(hats==1u&&others==1u);
+    /* the keys: F3 .. G#4 each its own sound, white and black; the keys above the same an octave down */
+    for(uint32_t k=0;k<16;k++)assert(lane_of_key(k)==k&&key_of_lane(k)==k);
+    for(uint32_t k=16;k<27;k++)assert(lane_of_key(k)==k-12u);
+    puts("DR: genomes: every PRESET new, reproducible, in range, short; mutations one step; hats choke; keys");
+}
+/* (2026-12-16, the owner) HOME 2 on DR: K1 low rhythm, K2 top, K3 white sounds, K4 black. Right mutates a little,
+ * left goes back the same way, right again forward (redo); each touches only its own; the downbeat kick and the
+ * backbeat snare stay */
+static void drums_mutate(void)
+{
+    init();assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
+    trk[TRK_DRUM].p[P_SLEN]=64;
+    for(uint32_t knob=0;knob<4u;knob++){
+        dstep_t p0[NSTEP];uint32_t d0[16];memcpy(p0,trk[TRK_DRUM].dstep,sizeof p0);memcpy(d0,stattic_drum_dna,sizeof d0);
+        uint32_t own=knob==0u?0x0015u:knob==1u?0xFFEAu:0u;      /* (lanes the rhythms may touch) */
+        int kept=1,changed=0;
+        dstep_t mid[NSTEP];uint32_t dm[16];
+        for(uint32_t t=0;t<12u;t++){
+            stattic_dr_turn=1;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
+            for(uint32_t s=0;s<NSTEP;s++){
+                uint32_t a=dstep_mask(&trk[TRK_DRUM].dstep[s]),b=dstep_mask(&p0[s]);
+                assert(!((a^b)&~own));if(a!=b)changed=1;
+                if(knob==0u&&s<64u&&!(s%16u)&&dstep_has(&p0[s],0))kept&=dstep_has(&trk[TRK_DRUM].dstep[s],0);
+                if(knob==0u&&s<64u&&(s%16u==4u||s%16u==12u)&&dstep_has(&p0[s],2))kept&=dstep_has(&trk[TRK_DRUM].dstep[s],2);
+            }
+            for(uint32_t l=0;l<16u;l++){
+                uint32_t set=knob==2u?ST_WHITE_LANES:knob==3u?ST_BLACK_LANES:0u;
+                if(!((set>>l)&1u))assert(stattic_drum_dna[l]==d0[l]);else if(stattic_drum_dna[l]!=d0[l])changed=1;
+            }
+            if(t==5u){memcpy(mid,trk[TRK_DRUM].dstep,sizeof mid);memcpy(dm,stattic_drum_dna,sizeof dm);}
+        }
+        assert(changed&&kept);
+        stattic_dr_turn=-6;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
+        assert(!memcmp(mid,trk[TRK_DRUM].dstep,sizeof mid)&&!memcmp(dm,stattic_drum_dna,sizeof dm));
+        stattic_dr_turn=-40;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
+        assert(!memcmp(p0,trk[TRK_DRUM].dstep,sizeof p0)&&!memcmp(d0,stattic_drum_dna,sizeof d0));
+        stattic_dr_turn=-1;assert(stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;   /* (the start: nothing) */
+        stattic_dr_turn=6;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
+        assert(!memcmp(mid,trk[TRK_DRUM].dstep,sizeof mid)&&!memcmp(dm,stattic_drum_dna,sizeof dm));   /* (redo) */
+        stattic_dr_turn=-6;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
+    }
+    /* spun fast: the steps add up (a big change); a new pattern starts the histories anew */
+    uint32_t d0[16];memcpy(d0,stattic_drum_dna,sizeof d0);
+    for(uint32_t t=0;t<10u;t++){stattic_dr_turn=8;assert(!stattic_prepare(TRK_DRUM,6));stattic_dr_turn=0;stattic_runtime_tick();}
+    uint32_t moved=0;for(uint32_t l=0;l<16u;l++)moved+=d0[l]!=stattic_drum_dna[l];assert(moved>=6u);
+    assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
+    stattic_dr_turn=-1;assert(stattic_prepare(TRK_DRUM,6));stattic_dr_turn=0;
+    puts("DR HOME 2: K1-K4 mutate their own (rhythm low/top, white/black sounds), back and forward through each knob's history");
 }
 static void phrases(void)
 {
@@ -262,7 +324,7 @@ static void sy_percussion(void)
 }
 int main(void)
 {
-    quantized();generated();drums_catalog();phrases();scales();shuffled_art();song_key();ambient_harmony();morph_holds_notes();kick_no_ratchet();sy_percussion();return 0;
+    quantized();generated();drums_catalog();drums_mutate();phrases();scales();shuffled_art();song_key();ambient_harmony();morph_holds_notes();kick_no_ratchet();sy_percussion();return 0;
 }
 
 #endif
