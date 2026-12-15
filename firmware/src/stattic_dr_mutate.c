@@ -28,19 +28,25 @@ static void st_cell_put(dstep_t *d,uint32_t l,uint32_t c)
 {
     if(c&1u)dstep_set(d,l,(c>>1)&3u,(c>>3)&3u);else dstep_clr(d,l);
 }
+/* (the firmware has no memmove: down by k, front to back) */
+static void st_mut_drop(void *a,uint32_t k,uint32_t n,uint32_t size)
+{
+    uint8_t *b=(uint8_t *)a;
+    for(uint32_t i=0;i<(n-k)*size;i++)b[i]=b[i+k*size];
+}
 /* the ring: room for m more ops, the oldest whole groups dropped */
 static void st_mut_r_room(st_mut_rhythm_t *h,uint32_t m)
 {
     while(h->n+m>ST_MUT_ROPS&&h->n){
         uint32_t k=1;while(k<h->n&&!((h->op[k]>>20)&1u))k++;
-        memmove(h->op,h->op+k,(h->n-k)*sizeof h->op[0]);h->n=(uint16_t)(h->n-k);h->at=(uint16_t)(h->at>k?h->at-k:0u);
+        st_mut_drop(h->op,k,h->n,4u);h->n=(uint16_t)(h->n-k);h->at=(uint16_t)(h->at>k?h->at-k:0u);
     }
 }
 static void st_mut_s_room(st_mut_sound_t *h,uint32_t m)
 {
     while(h->n+m>ST_MUT_SOPS&&h->n){
         uint32_t k=1;while(k<h->n&&!(h->lane[k]&0x80u))k++;
-        memmove(h->old,h->old+k,(h->n-k)*4u);memmove(h->nw,h->nw+k,(h->n-k)*4u);memmove(h->lane,h->lane+k,h->n-k);
+        st_mut_drop(h->old,k,h->n,4u);st_mut_drop(h->nw,k,h->n,4u);st_mut_drop(h->lane,k,h->n,1u);
         h->n=(uint16_t)(h->n-k);h->at=(uint16_t)(h->at>k?h->at-k:0u);
     }
 }

@@ -140,6 +140,14 @@ static void drums_mutate(void)
         assert(!memcmp(mid,trk[TRK_DRUM].dstep,sizeof mid)&&!memcmp(dm,stattic_drum_dna,sizeof dm));   /* (redo) */
         stattic_dr_turn=-6;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
     }
+    /* a long history: the oldest steps fall out, back as far as it goes, then nothing */
+    for(uint32_t knob=0;knob<4u;knob++){
+        for(uint32_t t=0;t<90u;t++){stattic_dr_turn=1;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();}
+        for(uint32_t t=0;t<4u;t++){stattic_dr_turn=-40;(void)stattic_prepare(TRK_DRUM,4u+knob);stattic_dr_turn=0;stattic_runtime_tick();}
+        stattic_dr_turn=-1;assert(stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;
+        assert(st_mut_r[0].n<=ST_MUT_ROPS&&st_mut_r[1].n<=ST_MUT_ROPS&&st_mut_s[0].n<=ST_MUT_SOPS&&st_mut_s[1].n<=ST_MUT_SOPS);
+        if(knob<2u)assert(st_mut_r[knob].n>40u&&(st_mut_r[knob].op[0]>>20)&1u);else assert(st_mut_s[knob-2u].n>20u&&(st_mut_s[knob-2u].lane[0]&0x80u));
+    }
     /* spun fast: the steps add up (a big change); a new pattern starts the histories anew */
     uint32_t d0[16];memcpy(d0,stattic_drum_dna,sizeof d0);
     for(uint32_t t=0;t<10u;t++){stattic_dr_turn=8;assert(!stattic_prepare(TRK_DRUM,6));stattic_dr_turn=0;stattic_runtime_tick();}
