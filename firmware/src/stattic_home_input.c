@@ -48,7 +48,7 @@ static void stattic_key_turn(uint32_t knob,int32_t s)
 static void stattic_home_input(uint32_t *pressed)
 {
     uint32_t up=1u<<panel.btn[B_OCTUP],dn=1u<<panel.btn[B_OCTDN];int32_t s;
-    if(stattic_home_page==0u&&song.sel==2u){
+    if(stattic_home_page==SN_HOME_SYNTH&&song.sel==2u){
         if(*pressed&up){stattic_oct.at=fm1_ms;stattic_oct.armed=1;stattic_oct.used=0;}
         *pressed&=~up;
         if(stattic_oct.armed){
@@ -65,7 +65,7 @@ static void stattic_home_input(uint32_t *pressed)
             }
         }
     }else stattic_oct.armed=0;
-    if(stattic_home_page==1u){
+    if(stattic_home_page==SN_HOME_GEN){
         if(*pressed&dn)stattic_clear(0);
         if(*pressed&up)stattic_clear(1);
         *pressed&=~(dn|up);
@@ -83,7 +83,7 @@ static void stattic_home_input(uint32_t *pressed)
         uint32_t role=stattic_home_role(song.sel);
         track_select(stattic_role_track((uint32_t)clamp((int32_t)role+(s>0?1:-1),0,3)));
     }
-    if((s=panel_enc(EN_PRESET))!=0&&stattic_home_page==0u){
+    if((s=panel_enc(EN_PRESET))!=0&&stattic_home_page==SN_HOME_SYNTH){
         if(is_drum(TSEL)||TSEL==&trk[1]||TSEL==&trk[2]){   /* (DR, SY, CH: a new sound drawn, as K2) */
             (void)stattic_prepare(song.sel,1);
         }else{
@@ -95,11 +95,11 @@ static void stattic_home_input(uint32_t *pressed)
     }
     for(uint32_t knob=0;knob<4;knob++)if((s=panel_enc(EN_K1+knob))!=0){
         stattic_turn(knob,s);uint32_t k=song.sel;
-        if(stattic_home_page==0u){
+        if(stattic_home_page==SN_HOME_SYNTH){
             uint32_t id=is_drum(TSEL)?P_E1+knob:P_E0+knob;
             const param_desc_t *d=track_desc(TSEL,id);uint32_t f=STATTIC_GUARD_SAVE();
             TSEL->p[id]=(int16_t)clamp(TSEL->p[id]+s,d->min,d->max);stattic_touch(TSEL,id);STATTIC_GUARD_RESTORE(f);
-        }else if(stattic_home_page==1u){
+        }else if(stattic_home_page==SN_HOME_GEN){
             stattic_dr_turn=(int8_t)clamp(s,-40,40);   /* (2026-12-16: DR's knobs mutate right, go back left) */
             if(k==TRK_DRUM&&knob<2u&&s>0){              /* (K1, K2 spun: four detents within 0.4 s, the pair anew) */
                 static uint32_t fast_ms[2];static int32_t fast_n[2];

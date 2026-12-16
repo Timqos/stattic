@@ -51,7 +51,7 @@ static void snow_pixel_bar(int32_t x,int32_t y,int32_t w,int32_t h,uint32_t pct,
 }
 static void stattic_graph(uint32_t page)
 {
-    int32_t top=page==0u?92:99;
+    int32_t top=page==SN_HOME_SYNTH?92:99;
     uint32_t art=stattic_art_pick[page]%ST_ART_COUNT,height=stattic_art_rows[page],period=ST_ART_PERIOD[art];
     for(uint32_t yy=0;yy<height;yy++){
         int32_t py=top+(int32_t)yy;if((uint32_t)(py+cv_oy)>=cv_h)continue;
@@ -97,8 +97,8 @@ static int32_t stattic_hint_text(int32_t x,int32_t y,const char *s,uint16_t ink)
 static void stattic_footer(uint32_t page)
 {
     const char *a="OCT+/-:OCTAVE",*b="";uint16_t bink=T_TEXT;
-    if(page==0u&&song.sel==2u){a="OCT+ HLD N/CHO";b="OCT+/-:OCTAVE";bink=T_MID;}
-    if(page==1u){a="OCT-/ CLR PT";b="OCT+/ CLR ALL";}
+    if(page==SN_HOME_SYNTH&&song.sel==2u){a="OCT+ HLD N/CHO";b="OCT+/-:OCTAVE";bink=T_MID;}
+    if(page==SN_HOME_GEN){a="OCT-/ CLR PT";b="OCT+/ CLR ALL";}
     if(page==2u){a="VOL  PAN";b="FLR  WDT";}
     if(page==3u){a="OCT+/-";b="RAND PTN";}
     if(page==4u){a="W:MUTE B:SOLO";b="K1:CH K2:VOL";}
@@ -121,10 +121,10 @@ static void stattic_page_body(uint32_t page)
         }else stattic_text(73,40,name,T_TEXT,6,15,13);
         char pat[4]="P";fmt_int(pat+1,(int32_t)stattic_pattern_current(k)+1);
         cv_frame(184,31,44,31,T_THEME);stattic_text(191,36,pat,T_THEME,13,21,2);
-        if(page==0u){
+        if(page==SN_HOME_SYNTH){
             uint32_t id=(is_drum(t)?P_E1:P_E0)+stattic_macro[k];char pct[6];fmt_int(pct,(int32_t)snow_home_percent(t,id));str_cpy(pct+str_len(pct),"%",sizeof pct-str_len(pct));
             stattic_text(15,68,"PRM",T_TEXT,14,20,3);stattic_text(73,68,track_desc(t,id)->label,T_THEME,14,20,6);stattic_text(179,68,pct,T_TEXT,11,20,4);
-        }else if(page==1u){
+        }else if(page==SN_HOME_GEN){
             stattic_text(16,71,"GEN",T_TEXT,14,20,3);stattic_small_icon(0,76,66);
             cv_rect(125,65,103,30,T_THEME);{static const char *const drn[4]={"RTM KS","RTM HP","SND KS","SND HP"};   /* (2026-12-16: rhythm, sound; K kick S snare H hat P percussion) */
             stattic_text(134,71,song.sel==TRK_DRUM?drn[stattic_focus[1]&3u]:song.sel==0u&&stattic_focus[1]==3u?"G/LCK":ST_GEN_NAMES[stattic_focus[1]],T_INK,13,21,6);}
@@ -133,8 +133,8 @@ static void stattic_page_body(uint32_t page)
             cv_rect(99,65,62,30,T_THEME);stattic_text(108,71,ST_MIX_NAMES[stattic_focus[2]],T_INK,13,21,3);
             char pct[6];fmt_int(pct,(int32_t)snow_home_percent(t,ST_MIX_IDS[stattic_focus[2]]));str_cpy(pct+str_len(pct),"%",sizeof pct-str_len(pct));stattic_text(169,71,pct,T_TEXT,11,20,4);
         }
-        stattic_scene_draw(page==0u?92:99,236,T_TEXT,T_THEME,T_MID);   /* (2026-11-09) the story scene */
-        {char pg[4]="1/6";pg[0]=(char)('1'+page);pg[2]=(char)('0'+SN_HOME_COUNT);stattic_text(206,page==0u?94:101,pg,T_THEME,6,9,3);}
+        stattic_scene_draw(page==SN_HOME_SYNTH?92:99,236,T_TEXT,T_THEME,T_MID);   /* (2026-11-09) the story scene */
+        {char pg[4]="1/6";pg[0]=(char)('1'+page);pg[2]=(char)('0'+SN_HOME_COUNT);stattic_text(206,page==SN_HOME_SYNTH?94:101,pg,T_THEME,6,9,3);}
     }else if(page==3u){
         stattic_text(16,37,"PATTERN SW",T_THEME,12,17,10);stattic_small_icon(2,166,34);
         for(uint32_t col=0;col<NTRK;col++){

@@ -26,12 +26,13 @@ int main(int argc,char **argv)
         stattic_home_page=(uint8_t)page;ui.force=1;frames(4);
         char name[32];snprintf(name,sizeof name,"stattic-home-%u",page+1);ppm(name);
     }
+    assert(SN_HOME_GEN==0);                              /* (14:02, the owner: GEN the first page) */
     stattic_home_page=0;encs[panel.enc[EN_SELECT]]=1;frame();
     assert(stattic_home_page==1&&song.g[G_BPM]==tempo);
     encs[panel.enc[EN_ALGO]]=1;frame();assert(song.sel==0);
     encs[panel.enc[EN_ALGO]]=1;frame();assert(song.sel==1);
     encs[panel.enc[EN_ALGO]]=1;frame();assert(song.sel==2);
-    stattic_home_page=0;frames(2);int16_t mode=TSEL->p[SN_PLAY_MODE];int octave=song.octave;
+    stattic_home_page=SN_HOME_SYNTH;frames(2);int16_t mode=TSEL->p[SN_PLAY_MODE];int octave=song.octave;
     press(B_OCTUP);frames(44);assert(TSEL->p[SN_PLAY_MODE]!=mode&&song.octave==octave);
     release(B_OCTUP);frames(4);assert(song.octave==octave);
     tap(B_OCTUP);assert(song.octave==octave+1);
@@ -42,7 +43,7 @@ int main(int argc,char **argv)
     stattic_home_page=3;encs[panel.enc[EN_K2]]=1;frame();frames(2);assert(stattic_current[0]==1);
     {   /* HOME 2 on DR: K2 mutates the top rhythm (hats, percussion), the sounds stay */
         uint32_t d0[16];dstep_t p0[NSTEP];memcpy(d0,stattic_drum_dna,sizeof d0);memcpy(p0,TDRUM->dstep,sizeof p0);
-        stattic_home_page=1;encs[panel.enc[EN_K2]]=1;frame();frames(2);
+        stattic_home_page=SN_HOME_GEN;encs[panel.enc[EN_K2]]=1;frame();frames(2);
         assert(!memcmp(d0,stattic_drum_dna,sizeof d0));
         assert(stattic_change[TRK_DRUM].armed||memcmp(p0,TDRUM->dstep,sizeof p0));
     }
