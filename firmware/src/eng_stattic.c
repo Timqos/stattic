@@ -279,7 +279,7 @@ static SNOW_RENDER_RAM void sy_bits_render(track_t *t,voice_t *v,int32_t *out,ui
 }
 static SNOW_RENDER_RAM void snow_render(track_t *t,voice_t *v,int32_t *out,uint32_t n,const vmod_t *m)
 {
-    if(t==&trk[1]){sy_bits_render(t,v,out,n,m);return;}   /* (2026-12-16) SY: the bit formulas */
+    if(snow_role(t)>=5u&&t==&trk[1]){sy_bits_render(t,v,out,n,m);return;}   /* (2026-12-16) SY: the bit formulas */
     if(snow_role(t)>=5u){keys_render(t,v,out,n,m);return;}   /* SY, CH */
     const int16_t *p=t->p;
     uint32_t a=v->ph[0],b=v->ph[1],c=v->ph[2],alg=(uint32_t)p[SN_ALG]%6u;
