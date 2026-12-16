@@ -21,7 +21,7 @@ static uint32_t render(uint32_t lane,const st_gene_t *g,int32_t bend,int32_t len
     while(n+CTL<=AMAX){int alive=mt_render(&v,blk,CTL);memcpy(abuf+n,blk,sizeof blk);n+=CTL;if(!alive)break;}
     return n;
 }
-typedef struct { double dur_ms,peak_db,tail_hz,rough,centroid; } meas_t;
+typedef struct { double dur_ms,peak_db,tail_hz,rough,buzz,centroid; } meas_t;
 static meas_t measure(uint32_t n)
 {
     meas_t m={0};double best=0;uint32_t w=441,bi=0;
@@ -42,8 +42,12 @@ static meas_t measure(uint32_t n)
                 re[i+k+len/2]=re[i+k]-xr;im[i+k+len/2]=im[i+k]-xi;re[i+k]+=xr;im[i+k]+=xi;}}
         double tot=0,pk=0;uint32_t pb=0,lo=(uint32_t)(25.0*4096/FS)+1;
         for(uint32_t i=lo;i<2048u;i++){double e=re[i]*re[i]+im[i]*im[i];tot+=e;if(e>pk){pk=e;pb=i;}}
-        double f0=0;for(uint32_t i=pb>2?pb-2:lo;i<=pb+2u;i++)f0+=re[i]*re[i]+im[i]*im[i];
-        m.tail_hz=pb*(double)FS/4096;m.rough=tot>0?f0/tot:1;
+        /* (harmonic: the peak's frequency and its multiples, +-2 bins each; a driven or triangle kick stays ~1, a
+         * wobble, a beating, a crushed or noisy buzz falls; buzz: how much of it lies above the 4th harmonic) */
+        double f0=0,hi=0;
+        for(uint32_t h=1;h<=16u&&h*pb+2u<2048u;h++)for(uint32_t i=h*pb>2?h*pb-2:lo;i<=h*pb+2u;i++){double e=re[i]*re[i]+im[i]*im[i];f0+=e;}
+        for(uint32_t i=pb*4u+3u;i<2048u;i++)hi+=re[i]*re[i]+im[i]*im[i];
+        m.tail_hz=pb*(double)FS/4096;m.rough=tot>0?f0/tot:1;m.buzz=tot>0?hi/tot:0;
     }
     {   /* the spectral centroid (from the first difference's energy over the signal's: a rough brightness) */
         double e=0,d=0;for(uint32_t i=1;i<n;i++){double x=abuf[i],dx=abuf[i]-abuf[i-1];e+=x*x;d+=dx*dx;}
@@ -70,7 +74,7 @@ int main(int argc,char **argv)
     memset(trk,0,sizeof trk);for(uint32_t id=0;id<P_COUNT;id++)trk[TRK_DRUM].p[id]=TP[id].def;trk[TRK_DRUM].p[P_E0]=DRUM_STATTIC;
     static double dur[4][20000],cen[4][20000];
     for(uint32_t c=0;c<4u;c++){
-        uint32_t fam[24]={0};double worst_dur=0,worst_rough=0,maxhz=0;
+        uint32_t fam[32]={0};double worst_dur=0,worst_rough=0,maxhz=0;
         for(uint32_t k=0;k<N;k++){
             st_gene_t g=stattic_dna_new(c,&r);
             fam[st_kind(c,&g)-ST_KIND]++;
@@ -85,9 +89,9 @@ int main(int argc,char **argv)
                     n=render(ends[e][2],&g,ends[e][0],ends[e][1]);m=measure(n);
                     if(m.dur_ms>150&&(worst_rough==0||m.rough<worst_rough))worst_rough=m.rough;
                     if(m.dur_ms>200&&m.tail_hz>maxhz)maxhz=m.tail_hz;
-                    int hollow=m.dur_ms>450&&m.tail_hz>95,farty=m.dur_ms>150&&m.rough<0.75,longk=m.dur_ms>700;
+                    int hollow=m.dur_ms>450&&m.tail_hz>95,farty=(m.dur_ms>150&&m.rough<0.75)||(m.dur_ms>250&&m.tail_hz<48&&m.buzz>0.2),longk=m.dur_ms>700;
                     if(hollow||farty||longk){
-                        if(bad<12)printf("  kick %u ends %u: %.0f ms, tail %.0f Hz, rough %.2f%s%s%s\n",k,e,m.dur_ms,m.tail_hz,m.rough,hollow?" HOLLOW":"",farty?" ROUGH":"",longk?" LONG":"");
+                        if(bad<12)printf("  kick %u kind %d ends %u: %.0f ms, tail %.0f Hz, pure %.2f buzz %.2f%s%s%s\n",k,(int)(st_kind(0,&g)-ST_KIND),e,m.dur_ms,m.tail_hz,m.rough,m.buzz,hollow?" HOLLOW":"",farty?" ROUGH":"",longk?" LONG":"");
                         bad++;
                     }
                 }

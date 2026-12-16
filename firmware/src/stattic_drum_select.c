@@ -31,8 +31,8 @@ static void st_gene_set(uint32_t *dna,uint32_t c,const st_gene_t *g){dna[c&3u]=g
  * percussion now and then effects: synth percussion, noises, toms, bongos; smooth, not harsh sounds; and above all
  * variety, millions of sounds"; 15:15: "a kick like a tank or a fart: never") each instrument is one of its KINDS,
  * the genome's first field (GF_WAVE) choosing it, and every other field is read in that kind's own ranges: a kick is
- * always a sine swept down fast to a low note with a short tail (tight techno, a deep sub, a short click, a round
- * boom), never a long ringing mid tone, never a buzzing low saw or a slow wobble; the snare a rim, a snap, a soft
+ * always swept down fast to a low note with a short tail (tight techno, a deep sub, a short click, a round
+ * boom; and, 14:30, with something mixed in: driven, a body of bit noise, a triangle, lo-fi, a zap), never a long ringing mid tone, never a buzzing low saw or a slow wobble; the snare a rim, a snap, a soft
  * snare, a clap, a brush; the hat a soft tick, a shaker, a gentle metal, bits; the percussion a tom, a bongo, a wood
  * block, a bell, a zap, a whoosh, a glitch, a shaker. Filters' Q, drive, crush and EQ boosts kept gentle.
  * Ranges: MIDI notes; DECAY_K indexes (to -60 dB: 20 ~14 ms, 32 ~27, 44 ~51, 56 ~95, 68 ~180, 80 ~340, 92 ~630);
@@ -57,17 +57,17 @@ typedef struct {
 } st_kind_t;
 static const st_kind_t ST_KIND[]={
     /* 0 KICK, tight techno: a sine from 2-3 octaves above down in ~15 ms to E1-C2, ~250-450 ms; a short click */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     28,36,0, 24,40, 0,0, 12,28, 0,0,0,0, 0, 74,88,90, 96,120,5, 0, 14,36,1,40, 0,56,22,0, 64,84,-2400,0, 48},
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},3,
+     28,36,0, 24,40, 0,0, 12,28, 0,0,0,0, 0, 74,88,90, 96,120,5, 0, 14,36,1,40, 0,64,34,0, 64,84,-2400,0, 48},
     /* 1 KICK, deep / sub (minimal, dub techno): lower, a gentler sweep, a round tail */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},0,
-     26,33,1, 12,26, 0,0, 18,34, 0,0,0,0, 1, 80,92,94, 100,120,4, 0, 12,30,1,34, 0,30,12,0, 66,84,-2400,0, 36},
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},2,
+     26,33,1, 12,26, 0,0, 18,34, 0,0,0,0, 1, 80,92,94, 100,120,4, 0, 12,30,1,34, 0,40,16,0, 66,84,-2400,0, 36},
     /* 2 KICK, short click (microhouse, microdrumming): higher, a fast big sweep, short */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     30,38,0, 30,46, 0,0, 8,22, 0,0,0,0, 0, 60,76,80, 96,118,6, 0, 14,32,1,38, 20,90,20,0, 92,110,0,2000, 52},
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},4,
+     30,38,0, 30,46, 0,0, 8,22, 0,0,0,0, 0, 60,76,80, 96,118,6, 0, 14,32,1,38, 20,110,30,1, 92,110,0,2000, 52},
     /* 3 KICK, round boom (deep house, groove breaks): little sweep, a soft start */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     29,35,0, 10,20, 0,0, 22,38, 0,0,0,0, 1, 72,86,88, 84,108,3, 0, 16,38,1,40, 0,40,16,0, 64,84,-2400,0, 30},
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
+     29,35,0, 10,20, 0,0, 22,38, 0,0,0,0, 1, 72,86,88, 84,108,3, 0, 16,38,1,40, 0,50,20,0, 64,84,-2400,0, 30},
     /* 4 SNARE, rim / snap: a short high body, a little bright noise */
     {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_SINE},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},1,
      62,78,0, 3,14, 3,0, 14,30, 60,90,0,0, 0, 24,42,50, 88,108,7, 0, 24,46,1,54, 50,150,14,0, 90,110,-1400,2000, 24},
@@ -116,14 +116,31 @@ static const st_kind_t ST_KIND[]={
     /* 19 PERC, shaker / noise: band-passed noise, a soft attack, linear */
     {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_LIN,ME_LIN,ME_EXP,ME_CLAP},2,
      70,90,0, 2,6, 0,0, 14,30, 0,0,0,0, 0, 16,30,40, 90,112,6, 5, 30,52,0,60, 235,255,0,0, 96,112,-1400,0, 10},
+    /* (14:30, the owner: "not one dull kick preset: it keeps its interesting admixtures") the kick's characters with
+     * something mixed in, still swept down fast with a short tail so none rings hollow or buzzes: */
+    /* 20 KICK, driven (techno rumble, hard): the sine pushed into the clipper, a little noise */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},3,
+     27,35,0, 24,40, 0,0, 12,28, 0,0,0,0, 0, 66,82,86, 84,110,6, 0, 14,34,1,40, 0,60,80,0, 64,100,-2400,1400, 48},
+    /* 21 KICK, textured: a body of noise, mostly a bit formula or the LFSR, filtered low, under the sine */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},5,
+     28,36,0, 20,36, 0,0, 14,30, 0,0,0,0, 0, 68,84,88, 70,104,9, 1, 30,58,0,64, 60,150,30,1, 72,100,-2400,1400, 44},
+    /* 22 KICK, triangle: a harder tone, a little shorter */
+    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
+     28,35,0, 24,42, 0,0, 10,24, 0,0,0,0, 0, 62,78,82, 96,118,5, 0, 12,30,1,36, 0,50,30,0, 64,84,-2400,0, 48},
+    /* 23 KICK, lo-fi: bits, crushed a little, a gritty click */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},6,
+     29,37,0, 20,40, 0,0, 12,28, 0,0,0,0, 0, 60,78,82, 90,116,6, 0, 14,36,1,44, 20,110,40,2, 88,108,-1400,1400, 48},
+    /* 24 KICK, zap: a saw swept down far and fast, short (a laser in the click) */
+    {MW_SAW,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
+     28,36,0, 30,46, 0,0, 8,20, 0,0,0,0, 0, 56,70,74, 96,118,5, 0, 12,30,1,36, 0,40,20,0, 92,112,-2400,0, 52},
 };
 /* each instrument's kinds, by the genome's GF_WAVE field (a kind twice: twice as often); the percussion's last: one
  * of its effects (zap, whoosh, glitch), by GF_FORM */
-static const uint8_t ST_KINDS[4][8]={{0,0,0,1,1,2,2,3},{4,4,5,5,6,6,7,4},{8,8,8,9,9,10,11,8},{12,13,14,15,19,12,13,255}};
+static const uint8_t ST_KINDS[4][8]={{0,0,1,2,3,254,254,254},{4,4,5,5,6,6,7,4},{8,8,8,9,9,10,11,8},{12,13,14,15,19,12,13,255}};
 static const st_kind_t *st_kind(uint32_t role,const st_gene_t *g)
 {
     uint32_t k=ST_KINDS[role&3u][st_gf(g,GF_WAVE)];
-    return &ST_KIND[k<255u?k:16u+st_gf(g,GF_FORM)%3u];
+    return &ST_KIND[k<254u?k:k==254u?20u+st_gf(g,GF_FORM)%5u:16u+st_gf(g,GF_FORM)%3u];
 }
 typedef struct { int8_t loud; } st_role_t;        /* dBFS of its loudest 10 ms (a hit at 110) */
 static const st_role_t ST_ROLE[4]={{0},{-5},{-14},{-7}};
