@@ -1,7 +1,7 @@
 {
-  "source_commit": "700ff357700690a82d3a594e88dec1082a2be268",
+  "source_commit": "f69054905d54b39664c365d2475051e873dd2603",
   "source_dirty": false,
-  "wasm_sha256": "480db2b54966041dcc17659b44cdca3dc76ca66e5a739aea765dc058e8dcbe90",
-  "version": "STATTIC TEST \u00b7 700ff35",
+  "wasm_sha256": "10912c822ecf29fca9572c90369979ce6fb0073f8f84f33e0a9ffc8a1d17e7ff",
+  "version": "STATTIC TEST \u00b7 f690549",
   "branch": "sim/vivid-dr-gen"
 }
