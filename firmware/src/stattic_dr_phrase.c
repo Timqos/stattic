@@ -90,14 +90,14 @@ static void stattic_dr_phrase(stattic_pattern_t *p,uint32_t len,uint32_t which,u
         if(s<len&&dstep_has(&q.drum[s%32u],l))dstep_set(&p->drum[s],l,dstep_lvl(&q.drum[s%32u],l),0);
     }
 }
-/* DR's DIV: from 120 BPM 1/4 55 % (LENGTH 16), 1/8 25 %, 8T 10 %, 1/16 10 %; below 1/16 70 %, 8T 15 %, 1/8 15 %
+/* DR's DIV: from 120 BPM 1/4 35 % (LENGTH 16), 1/16 30 %, 8T 15 %, 1/8 20 %; below 1/16 70 %, 8T 15 %, 1/8 15 %
  * (LENGTH 32) */
 static void stattic_dr_tempo_grid(int16_t *pp,uint32_t *r)
 {
     uint32_t bpm=(uint32_t)song.g[G_BPM],x=snow_int(r,0,99),div;
-    /* (2026-12-16 13:59, the owner: "from 120 BPM quarter notes, I do not hear them") from 120 BPM mostly
-     * quarter notes (the beat stretched: no rattle), now and then eighths, eighth triplets, sixteenths */
-    if(bpm>=120u)div=x<55u?0u:x<80u?1u:x<90u?4u:2u;
+    /* (2026-12-16 14:03, the owner: "only add quarter notes to the rhythms") from 120 BPM quarter notes added to
+     * the grids it had: 1/4 35 %, 1/16 30 %, 8T 15 %, 1/8 20 % */
+    if(bpm>=120u)div=x<35u?0u:x<65u?2u:x<80u?4u:1u;
     else div=x<70u?2u:x<85u?4u:1u;
     pp[P_SDIV]=(int16_t)div;pp[P_SLEN]=div==0u?16:32;
 }

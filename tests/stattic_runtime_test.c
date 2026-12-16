@@ -137,7 +137,7 @@ static void drums_phrase(void)
         for(uint32_t i=0;i<NLOCK;i++)locks+=t->lock[i].step<NSTEP;
         uint32_t e=(uint32_t)t->p[SN_SUB]&3u;assert(e<=2u);echo[e]++;
     }
-    assert(quarter>=130u&&quarter<=200u);                      /* (from 120 BPM: quarter notes 55 %) */
+    assert(quarter>=75u&&quarter<=140u);                       /* (from 120 BPM: quarter notes added, 35 %) */
     assert(single<steps&&runs&&locks>=300u);
     assert(echo[0]==300u);                                       /* (13:59, the owner: no delays on the drums) */
     for(uint32_t i=0;i<4;i++)assert(kinds[i]>300u);
