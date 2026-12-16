@@ -1,7 +1,7 @@
 {
-  "source_commit": "da5d37c789fe8a8f6621cf1c6ce9e1ab2d1a2141",
+  "source_commit": "0e06a2f5db3d21fc4642acf2582c8f5e567a7984",
   "source_dirty": false,
-  "wasm_sha256": "6d053dec8416198ae05f11c4d5046332ddc1f3e65fd7af6ceefaf9fa5cd9e75e",
-  "version": "STATTIC TEST \u00b7 da5d37c",
+  "wasm_sha256": "ae59b77f98e0337a1191a9e925496c1a09e7d4842ce3a48fe4019e6bd5b9dc89",
+  "version": "STATTIC TEST \u00b7 0e06a2f",
   "branch": "sim/dr-rhythm"
 }
