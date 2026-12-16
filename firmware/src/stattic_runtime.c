@@ -5,7 +5,6 @@
 static int stattic_step_on(const step_t *s) { return s->time==ST_NOTE&&s->n; }
 #include "stattic_phrase.c"
 #include "stattic_random.c"
-#include "stattic_idm.c"
 static void stattic_dr_hist_clear(void);
 static uint8_t stattic_dr_mutating;
 static int8_t stattic_dr_turn;                          /* (the detents of the turn being prepared, HOME input) */

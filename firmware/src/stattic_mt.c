@@ -22,10 +22,12 @@ typedef struct {
     int32_t base16, pamt16, pe, fmd;              /* pitch, the modulation's amount (1/16 semitones), the decay's
                                                   * share (Q15), the sine's depth (Q12 of the increment) */
     uint32_t kpe, ko, kn;                         /* per-block decay factors (Q16): pitch, oscillator, noise */
-    int32_t oa, oa_to, na, na_to, nlin;           /* envelopes Q15, now and at the block's end; the linear fall */
-    int32_t f1, f2, a1, a2, a3, fk;               /* noise filter (dsp.c's trapezoidal SVF) */
-    int32_t e1, e2, ea1, ea2, ea3, eg;            /* EQ band (the same, k = 1), its gain Q12 */
-    int32_t rnd, mo, mn, drive, gain, lg, dcx, dcy, held;
+    int32_t oa, oa_to, na, na_to;                 /* envelopes Q15, now and at the block's end */
+    int16_t nlin;                                 /* the linear fall a block */
+    int32_t f1, f2, e1, e2;                       /* noise filter, EQ band: states (dsp.c's trapezoidal SVF) */
+    int16_t a1, a2, a3, fk, ea1, ea2, ea3, eg;    /* their coefficients (Q13), damping (Q12), the band's gain (Q12) */
+    int16_t mo, mn, drive, gain;
+    int32_t rnd, lg, dcx, dcy, held;
     uint32_t tph, tinc, lfsr, cacc, cinc;         /* bit formula's time, the LFSR's clock */
     uint16_t blk, oatk, natk, ngap;
     uint8_t wave, pmode, fmode, nenv, nsrc, form, p1, p2, p3, cbits, chold, holdn, bursts;
@@ -54,7 +56,7 @@ static int32_t db_q10(uint32_t level)             /* level: 128 + 4 x dB -> Q10 
     return (int32_t)(q >= 0 ? g << q : g >> -q);
 }
 /* the SVF's coefficients: cutoff (CUTOFF_HZ index << 8), damping fk (Q12: 8192 Q 0.5 .. ~600 Q ~7) */
-static void mt_svf(int32_t cut, int32_t fk, int32_t *a1, int32_t *a2, int32_t *a3)
+static void mt_svf(int32_t cut, int32_t fk, int16_t *a1, int16_t *a2, int16_t *a3)
 {
     int32_t i, g, den;
     cut = clamp(cut, 0, 127 << 8);
@@ -63,9 +65,9 @@ static void mt_svf(int32_t cut, int32_t fk, int32_t *a1, int32_t *a2, int32_t *a
     if (i < 127)
         g += ((SVF_G[i + 1] - g) * (cut & 255)) >> 8;
     den = 4096 + ((g * (g + fk)) >> 12);
-    *a1 = (int32_t)((4096u << 13) / (uint32_t)den);
-    *a2 = (*a1 * g) >> 12;
-    *a3 = (*a2 * g) >> 12;
+    *a1 = (int16_t)((4096u << 13) / (uint32_t)den);
+    *a2 = (int16_t)((*a1 * g) >> 12);
+    *a3 = (int16_t)((*a2 * g) >> 12);
 }
 static void mt_control(mtv_t *s)
 {

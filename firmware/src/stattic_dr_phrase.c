@@ -24,11 +24,11 @@ static uint32_t dp_lv(uint32_t lo,uint32_t span,uint32_t *r)    /* velocity lo .
     uint32_t v=lo+snow_int(r,0,span);
     return v>=88u?LV_HARD:v>=62u?LV_NORM:v>=42u?LV_SOFT:LV_GHOST;
 }
-static void dp_set(stattic_pattern_t *q,uint32_t s,uint32_t lane,uint32_t lv){if(s<32u)dstep_set(&q->drum[s],lane,lv,0);}
-static void dp_drumbox(stattic_pattern_t *q,uint32_t *r)
+static void dp_set(dstep_t *q,uint32_t s,uint32_t lane,uint32_t lv){if(s<32u)dstep_set(&q[s],lane,lv,0);}
+static void dp_drumbox(dstep_t *q,uint32_t *r)   /* (q: 32 steps) */
 {
     static const uint8_t pl[8]={7,9,10,11,12,13,14,15},primes[6]={3,5,7,11,13,17};
-    memset(q->drum,0,sizeof q->drum);
+    memset(q,0,32u*sizeof *q);
     uint32_t style=snow_int(r,0,3),kick=0,k2=0;
     uint32_t sn=snow_prob(r,60)?2u:3u,sn2=sn==2u?(snow_prob(r,60)?8u:3u):8u;
     uint32_t hat=snow_prob(r,80)?4u:6u,hat2=hat==4u?(snow_prob(r,65)?6u:5u):5u;
@@ -81,13 +81,13 @@ static void dp_drumbox(stattic_pattern_t *q,uint32_t *r)
  * len), the others kept */
 static void stattic_dr_phrase(stattic_pattern_t *p,uint32_t len,uint32_t which,uint32_t dens,uint32_t cx,uint32_t *r)
 {
-    static stattic_pattern_t q __attribute__((section(".pool")));
+    static dstep_t q[32] __attribute__((section(".pool")));   /* (the beat: 32 steps) */
     (void)dens;(void)cx;
-    dp_drumbox(&q,r);
+    dp_drumbox(q,r);
     for(uint32_t s=0;s<NSTEP;s++)for(uint32_t l=0;l<16u;l++){
         if(!((which>>ST_LANE_CATEGORY[l])&1u))continue;
         dstep_clr(&p->drum[s],l);
-        if(s<len&&dstep_has(&q.drum[s%32u],l))dstep_set(&p->drum[s],l,dstep_lvl(&q.drum[s%32u],l),0);
+        if(s<len&&dstep_has(&q[s%32u],l))dstep_set(&p->drum[s],l,dstep_lvl(&q[s%32u],l),0);
     }
 }
 /* (the owner's recording of his ideal: steps of 110-250 ms) DR's DIV: from 120 BPM 1/16 45 %, 8T 25 %, 1/8 30 %;

@@ -168,10 +168,9 @@ static void stattic_mt_make(mtv_t *s,uint32_t lane,const st_gene_t *g,uint32_t v
     s->lg=db_q10((uint32_t)clamp(128+((int32_t)st_gf(g,GF_LVL)-64)*2,0,255));
 }
 /* the loudest 10 ms of lane's sound g (its first 150 ms), in half dB from full scale (its LVL as 0 dB) */
-static mtv_t st_meas_v __attribute__((section(".pool")));
 static int32_t stattic_mt_loud(uint32_t lane,st_gene_t g)
 {
-    int32_t buf[CTL];uint64_t win[14]={0},best=0,sum=0;
+    mtv_t st_meas_v;int32_t buf[CTL];uint64_t win[14]={0},best=0,sum=0;   /* (main loop: on the stack) */
     st_gf_put(&g,GF_LVL,64u);
     stattic_mt_make(&st_meas_v,lane,&g,110,0,0,0,0);
     for(uint32_t b=0;b<206u;b++){

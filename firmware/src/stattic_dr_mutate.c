@@ -11,13 +11,14 @@
  * The rhythm knobs' history: groups framed [0xE0000000|n] ops [0xF0000000|n] (n: the ops' words). An op: a cell
  * (step | lane << 6 | old << 10 | new << 15, a cell: on | level << 1 | ratchet << 3), or three words: 0x00200000 |
  * slot, the lock before, after (plock_t as a word); or 0x00400000 | id, the parameter before, after */
-#define ST_MUT_ROPS 512u
+#define ST_MUT_ROPS 192u
 #define ST_MUT_SOPS 96u
 typedef struct { uint32_t op[ST_MUT_ROPS]; uint16_t n,at; } st_mut_rhythm_t;
-typedef struct { uint32_t old[ST_MUT_SOPS],nw[ST_MUT_SOPS]; uint8_t lane[ST_MUT_SOPS]; uint16_t n,at; } st_mut_sound_t;   /* lane: the genome word | first << 7 */
+typedef struct { uint32_t x[ST_MUT_SOPS]; uint8_t lane[ST_MUT_SOPS]; uint16_t n,at; } st_mut_sound_t;   /* x: old ^ new (back and forward the same);
+                                                  * lane: the genome word | first << 7 */
 static st_mut_rhythm_t st_mut_r[2] __attribute__((section(".pool")));
 static st_mut_sound_t st_mut_s[2] __attribute__((section(".pool")));
-static uint32_t st_mut_buf[256] __attribute__((section(".pool")));
+static uint32_t st_mut_buf[160] __attribute__((section(".pool")));
 static uint32_t st_mut_nbuf;
 static void stattic_dr_hist_clear(void)
 {
@@ -45,10 +46,13 @@ static void st_op_apply(stattic_snapshot_t *x,const uint32_t *o,int fwd)
 /* the group's ops (words a .. a+n) onto x: forward in order, back in reverse */
 static void st_group_apply(stattic_snapshot_t *x,const uint32_t *a,uint32_t n,int fwd)
 {
-    static uint16_t at[256] __attribute__((section(".pool")));uint32_t k=0;
-    for(uint32_t i=0;i<n&&k<256u;i+=st_op_words(a[i]))at[k++]=(uint16_t)i;
-    if(fwd)for(uint32_t i=0;i<k;i++)st_op_apply(x,a+at[i],1);
-    else while(k)st_op_apply(x,a+at[--k],0);
+    uint32_t k=0;
+    for(uint32_t i=0;i<n;i+=st_op_words(a[i]))k++;
+    if(fwd){for(uint32_t i=0;i<n;i+=st_op_words(a[i]))st_op_apply(x,a+i,1);return;}
+    while(k){                                                   /* (back: the k-th op from the start, k falling) */
+        uint32_t i=0;for(uint32_t j=1;j<k;j++)i+=st_op_words(a[i]);
+        st_op_apply(x,a+i,0);k--;
+    }
 }
 /* the ops gathered (st_mut_buf) as a new group at the history's end; the oldest groups make room */
 static void st_mut_commit(st_mut_rhythm_t *h)
@@ -206,8 +210,8 @@ static uint32_t stattic_dr_mutate(stattic_snapshot_t *x,const track_t *t,uint32_
     uint32_t what=0,steps=(uint32_t)(turn<0?-turn:turn),c0=knob?2u:0u;
     if(!len)len=1;
     if(turn>=3&&h->at==h->n){                                   /* spun fast: both drums written anew */
-        static stattic_pattern_t before __attribute__((section(".pool")));
-        before=x->pattern;
+        static struct { dstep_t drum[NSTEP];plock_t lock[NLOCK]; } before __attribute__((section(".pool")));   /* (what a regen touches) */
+        memcpy(before.drum,x->pattern.drum,sizeof before.drum);memcpy(before.lock,x->pattern.lock,sizeof before.lock);
         int16_t sub=x->p[SN_SUB],mix=x->p[SN_MIX];
         stattic_dr_phrase(&x->pattern,len,3u<<c0,(uint32_t)clamp(x->p[SN_G_DENS],0,100),(uint32_t)clamp(x->p[SN_G_COMPLEX],0,100),r);
         stattic_dr_quarter_mix(&x->pattern,len,3u<<c0,x->p[P_SDIV],r);
@@ -259,16 +263,16 @@ static int stattic_dr_sounds(uint32_t *dna,uint32_t knob,int32_t turn,uint32_t *
     for(uint32_t k=0;k<steps;k++){
         if(turn<0){
             if(!h->at)break;
-            do{h->at--;dna[h->lane[h->at]&15u]=h->old[h->at];}while(h->at&&!(h->lane[h->at]&0x80u));
+            do{h->at--;dna[h->lane[h->at]&15u]^=h->x[h->at];}while(h->at&&!(h->lane[h->at]&0x80u));
             did=1;continue;
         }
         if(h->at<h->n){
-            do{dna[h->lane[h->at]&15u]=h->nw[h->at];h->at++;}while(h->at<h->n&&!(h->lane[h->at]&0x80u));
+            do{dna[h->lane[h->at]&15u]^=h->x[h->at];h->at++;}while(h->at<h->n&&!(h->lane[h->at]&0x80u));
             did=1;continue;
         }
         while(h->n+6u>ST_MUT_SOPS&&h->n){                         /* (room: the oldest groups out) */
             uint32_t m=1;while(m<h->n&&!(h->lane[m]&0x80u))m++;
-            for(uint32_t i=0;i+m<h->n;i++){h->old[i]=h->old[i+m];h->nw[i]=h->nw[i+m];h->lane[i]=h->lane[i+m];}
+            for(uint32_t i=0;i+m<h->n;i++){h->x[i]=h->x[i+m];h->lane[i]=h->lane[i+m];}
             h->n=(uint16_t)(h->n-m);h->at=(uint16_t)(h->at>m?h->at-m:0u);
         }
         h->n=h->at;
@@ -278,7 +282,7 @@ static int stattic_dr_sounds(uint32_t *dna,uint32_t knob,int32_t turn,uint32_t *
             if(!stattic_dna_mutate(c,&g,2u+strong,r))continue;
             for(uint32_t w=0;w<3u;w++)if(g.w[w]!=o.w[w]){
                 uint32_t i=c+4u*w;
-                dna[i]=g.w[w];h->old[h->n]=o.w[w];h->nw[h->n]=g.w[w];h->lane[h->n]=(uint8_t)(i|(done?0u:0x80u));h->n++;done++;
+                dna[i]=g.w[w];h->x[h->n]=o.w[w]^g.w[w];h->lane[h->n]=(uint8_t)(i|(done?0u:0x80u));h->n++;done++;
             }
         }
         if(done){h->at=h->n;did=1;}
