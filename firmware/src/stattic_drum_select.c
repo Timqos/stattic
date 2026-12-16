@@ -124,7 +124,7 @@ static void stattic_mt_make(mtv_t *s,uint32_t lane,const st_gene_t *g,uint32_t v
     s->binc=pitch_inc((uint32_t)clamp(s->base16,0,2047));
     if(s->pmode==MP_SINE){                        /* (the sine's depth: the increment swung as far as amt semitones) */
         uint32_t up=pitch_inc((uint32_t)clamp(s->base16+s->pamt16,0,2047)),dn=pitch_inc((uint32_t)clamp(s->base16-s->pamt16,0,2047));
-        s->fmd=(int32_t)((((uint64_t)(up-dn))<<11)/(s->binc?s->binc:1u));
+        uint32_t bq=s->binc>>11;s->fmd=(int32_t)((up-dn)/(bq?bq:1u));   /* (Q12 of the increment: 32-bit, no libgcc divide) */
     }
     s->inc=s->inc_to=pitch_inc((uint32_t)clamp(s->base16+((s->pe*s->pamt16)>>15),0,2047));
     {static const uint8_t oatk[4]={0,0,0,3};s->oatk=oatk[st_gf(g,GF_OATK)];}
@@ -147,7 +147,7 @@ static void stattic_mt_make(mtv_t *s,uint32_t lane,const st_gene_t *g,uint32_t v
     v=st_gf(g,GF_VAR);
     s->form=(uint8_t)st_gf(g,GF_FORM);s->p1=DB_MUL[v&7u];s->p2=(uint8_t)(3u+(v>>3));s->p3=(uint8_t)(6u+(v&3u)*2u);
     s->tinc=pitch_inc((uint32_t)(18u+s->form*6u)*16u)>>8;
-    s->tph=((st_mix32(g->w[1])>>8)&0x1FFFu|(1u<<s->p3))<<16;
+    s->tph=(((st_mix32(g->w[1])>>8)&0x1FFFu)|(1u<<s->p3))<<16;
     {uint32_t ci=pitch_inc((uint32_t)(64u+s->form*7u)*16u);s->cinc=ci>=0x20000000u?0xFFFFFFFFu:ci<<3;}
     s->lfsr=0x4001u;
     {static const uint8_t cb[4]={0,6,8,10},ch[4]={0,0,1,3};uint32_t c=R->crush[st_gf(g,GF_CRUSH)];s->cbits=cb[c];s->chold=ch[c];}
