@@ -61,7 +61,7 @@ static void generated(void)
 }
 static void drums_catalog(void)
 {
-    /* (2026-12-16, the owner) DR: four drums, each a 32-bit genome; its lanes play it moved */
+    /* (2026-12-16, the owner) DR: four drums, each a genome (three words); its lanes play it moved */
     init();uint32_t old[16];memcpy(old,stattic_drum_dna,sizeof old);
     assert(!stattic_prepare(TRK_DRUM,1));assert(!memcmp(old,stattic_drum_dna,sizeof old));   /* (queued: the next bar) */
     stattic_runtime_tick();
@@ -71,25 +71,29 @@ static void drums_catalog(void)
         uint32_t was[16];memcpy(was,stattic_drum_dna,sizeof was);
         uint32_t mask=attempt&1u?3u:12u;
         stattic_drum_random(stattic_drum_dna,mask,&r);
-        for(uint32_t i=0;i<16;i++)assert(i<4u&&((mask>>i)&1u)?stattic_drum_dna[i]!=was[i]:stattic_drum_dna[i]==was[i]);
+        for(uint32_t i=0;i<16;i++)assert(i<12u&&((mask>>(i&3u))&1u)?stattic_drum_dna[i]!=was[i]:stattic_drum_dna[i]==was[i]);
     }
     for(uint32_t c=0;c<4;c++)for(uint32_t k=0;k<200;k++){
-        uint32_t g=stattic_dna_new(c,&r);
+        st_gene_t g=stattic_dna_new(c,&r);
+        assert(st_gf(&g,GF_LVL)>=4u&&st_gf(&g,GF_LVL)<=123u);                             /* (its level fitted) */
         for(uint32_t lane=0;lane<16;lane++)if(ST_LANE_CATEGORY[lane]==c){
-            static dbits_t a,b;stattic_bits_make(&a,lane,g,100,0,0,0);stattic_bits_make(&b,lane,g,100,0,0,0);
+            static mtv_t a,b;stattic_mt_make(&a,lane,&g,100,0,0,0,7);stattic_mt_make(&b,lane,&g,100,0,0,0,7);
             assert(!memcmp(&a,&b,sizeof a));
-            int32_t buf[CTL];uint32_t blocks=0;while(db_render(&a,buf,CTL)&&blocks<6000u)blocks++;
-            uint32_t ms=blocks*CTL*1000u/FS;assert(ms>=8u&&ms<=2500u);
+            int32_t buf[CTL];uint32_t blocks=0;while(mt_render(&a,buf,CTL)&&blocks<6000u)blocks++;
+            uint32_t ms=blocks*CTL*1000u/FS;assert(ms>=8u&&ms<=4000u);
         }
-        uint32_t m=stattic_dna_mutate(g,1,&r),diff=0;
-        for(uint32_t fi=0;fi<GF_N;fi++)diff+=st_gf(m,fi)!=st_gf(g,fi);
-        assert(diff<=1u);
+        int32_t l=stattic_mt_loud(ST_DR_MEAS[c],g)+(int32_t)st_gf(&g,GF_LVL)-64;assert(l>=ST_ROLE[c].loud*2-3&&l<=ST_ROLE[c].loud*2+3);   /* (as loud as its kind) */
+        st_gene_t m=g;
+        if(stattic_dna_mutate(c,&m,1,&r)){
+            uint32_t diff=0;for(uint32_t fi=0;fi<GF_N;fi++)diff+=fi!=GF_LVL&&st_gf(&m,fi)!=st_gf(&g,fi);
+            assert(diff==1u);
+        }
     }
     {   /* the open hat rings longer than the closed one, the pedal shorter; kick 2 lower than the kick */
-        static dbits_t h,o,pd,k1,k2;uint32_t g=stattic_drum_dna[2];
-        stattic_bits_make(&h,4,g,100,0,0,0);stattic_bits_make(&o,5,g,100,0,0,0);stattic_bits_make(&pd,6,g,100,0,0,0);
-        assert(o.kdec>=h.kdec&&pd.kdec<=h.kdec);
-        stattic_bits_make(&k1,0,stattic_drum_dna[0],100,0,0,0);stattic_bits_make(&k2,1,stattic_drum_dna[0],100,0,0,0);
+        static mtv_t h,o,pd,k1,k2;st_gene_t g=st_gene_get(stattic_drum_dna,2),k=st_gene_get(stattic_drum_dna,0);
+        stattic_mt_make(&h,4,&g,100,0,0,0,0);stattic_mt_make(&o,5,&g,100,0,0,0,0);stattic_mt_make(&pd,6,&g,100,0,0,0,0);
+        assert(o.ko>=h.ko&&pd.ko<=h.ko&&o.kn>=h.kn&&pd.kn<=h.kn);
+        stattic_mt_make(&k1,0,&k,100,0,0,0,0);stattic_mt_make(&k2,1,&k,100,0,0,0,0);
         assert(k2.base16<k1.base16);
     }
     /* the hats are one instrument: a hat cuts the one still sounding; another drum does not */

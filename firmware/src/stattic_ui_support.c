@@ -48,7 +48,7 @@ static void stattic_drum_kit_name(char *b)
         const stattic_change_t *q=&stattic_change[TRK_DRUM];
         const dstep_t *d=q->armed&&(q->what&ST_CHANGE_PATTERN)?q->value.pattern.drum:TDRUM->dstep;
         for(uint32_t s=0;s<NSTEP;s++)h=st_mix32(h^dstep_mask(&d[s])^s<<16);
-    }else for(uint32_t c=0;c<4u;c++)h=st_mix32(h^stattic_drum_dna[c]);
+    }else for(uint32_t c=0;c<12u;c++)h=st_mix32(h^stattic_drum_dna[c]);
     uint16_t want=(uint16_t)h;
     if(st_name_mode!=rtm){st_name_mode=(uint8_t)rtm;st_name_shown=(uint16_t)(want^0x9696u);}
     if(st_name_shown!=want){

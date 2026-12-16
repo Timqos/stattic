@@ -12,9 +12,9 @@
  * (step | lane << 6 | old << 10 | new << 15, a cell: on | level << 1 | ratchet << 3), or three words: 0x00200000 |
  * slot, the lock before, after (plock_t as a word); or 0x00400000 | id, the parameter before, after */
 #define ST_MUT_ROPS 512u
-#define ST_MUT_SOPS 40u
+#define ST_MUT_SOPS 96u
 typedef struct { uint32_t op[ST_MUT_ROPS]; uint16_t n,at; } st_mut_rhythm_t;
-typedef struct { uint32_t old[ST_MUT_SOPS],nw[ST_MUT_SOPS]; uint8_t lane[ST_MUT_SOPS]; uint16_t n,at; } st_mut_sound_t;   /* lane: the drum | first << 7 */
+typedef struct { uint32_t old[ST_MUT_SOPS],nw[ST_MUT_SOPS]; uint8_t lane[ST_MUT_SOPS]; uint16_t n,at; } st_mut_sound_t;   /* lane: the genome word | first << 7 */
 static st_mut_rhythm_t st_mut_r[2] __attribute__((section(".pool")));
 static st_mut_sound_t st_mut_s[2] __attribute__((section(".pool")));
 static uint32_t st_mut_buf[256] __attribute__((section(".pool")));
@@ -223,7 +223,8 @@ static uint32_t stattic_dr_mutate(stattic_snapshot_t *x,const track_t *t,uint32_
     }
     return what;
 }
-/* K3, K4: the sounds of the pair (kick and snare, hat and percussion), on dna (the live one: at once) */
+/* K3, K4: the sounds of the pair (kick and snare, hat and percussion), on dna (the live one: at once). The history
+ * keeps the genome words changed (word index | first of its group << 7) */
 static int stattic_dr_sounds(uint32_t *dna,uint32_t knob,int32_t turn,uint32_t *r)
 {
     st_mut_sound_t *h=&st_mut_s[knob&1u];
@@ -231,27 +232,27 @@ static int stattic_dr_sounds(uint32_t *dna,uint32_t knob,int32_t turn,uint32_t *
     for(uint32_t k=0;k<steps;k++){
         if(turn<0){
             if(!h->at)break;
-            do{h->at--;dna[h->lane[h->at]&3u]=h->old[h->at];}while(h->at&&!(h->lane[h->at]&0x80u));
+            do{h->at--;dna[h->lane[h->at]&15u]=h->old[h->at];}while(h->at&&!(h->lane[h->at]&0x80u));
             did=1;continue;
         }
         if(h->at<h->n){
-            do{dna[h->lane[h->at]&3u]=h->nw[h->at];h->at++;}while(h->at<h->n&&!(h->lane[h->at]&0x80u));
+            do{dna[h->lane[h->at]&15u]=h->nw[h->at];h->at++;}while(h->at<h->n&&!(h->lane[h->at]&0x80u));
             did=1;continue;
         }
-        while(h->n+2u>ST_MUT_SOPS&&h->n){                         /* (room: the oldest groups out) */
+        while(h->n+6u>ST_MUT_SOPS&&h->n){                         /* (room: the oldest groups out) */
             uint32_t m=1;while(m<h->n&&!(h->lane[m]&0x80u))m++;
             for(uint32_t i=0;i+m<h->n;i++){h->old[i]=h->old[i+m];h->nw[i]=h->nw[i+m];h->lane[i]=h->lane[i+m];}
             h->n=(uint16_t)(h->n-m);h->at=(uint16_t)(h->at>m?h->at-m:0u);
         }
+        h->n=h->at;
         uint32_t done=0;
         for(uint32_t c=c0;c<c0+2u;c++){
-            uint32_t o=dna[c],g=o;
-            for(uint32_t tr=0;tr<8u;tr++){                      /* (two steps may cancel; never a silent or blaring one) */
-                uint32_t m=stattic_dna_mutate(o,2u+strong,r);
-                if(m!=o&&stattic_dna_ok(c,m)){g=m;break;}
+            st_gene_t o=st_gene_get(dna,c),g=o;
+            if(!stattic_dna_mutate(c,&g,2u+strong,r))continue;
+            for(uint32_t w=0;w<3u;w++)if(g.w[w]!=o.w[w]){
+                uint32_t i=c+4u*w;
+                dna[i]=g.w[w];h->old[h->n]=o.w[w];h->nw[h->n]=g.w[w];h->lane[h->n]=(uint8_t)(i|(done?0u:0x80u));h->n++;done++;
             }
-            if(g==o)continue;
-            dna[c]=g;h->old[h->n]=o;h->nw[h->n]=g;h->lane[h->n]=(uint8_t)(c|(done?0u:0x80u));h->n++;done++;
         }
         if(done){h->at=h->n;did=1;}
     }

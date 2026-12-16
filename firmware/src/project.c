@@ -412,9 +412,11 @@ UI_SMALL static int proj_import(project_t *q, const void *b, int n)
             if (sum == proj_hash(b, at)) {
                 memcpy(q, b, at);
                 q->size = sizeof *q;
-                for (uint32_t l = 0; l < 16u; l++) {
+                memset(q->dna, 0, sizeof q->dna);
+                for (uint32_t l = 0; l < 4u; l++) {                      /* (the four drums: three words each) */
                     uint32_t r = 0x9e3779b9u ^ (uint32_t)o->shots[l] * 2654435761u ^ (l + 1u) * 0x85ebca77u;
-                    q->dna[l] = l < 4u ? stattic_dna_new(l, &r) : 0u;   /* (the four drums) */
+                    st_gene_t g = stattic_dna_new(l, &r);
+                    st_gene_set(q->dna, l, &g);
                 }
                 memset(q->shots, 0, sizeof q->shots);
                 q->sum = proj_sum(q);

@@ -289,7 +289,7 @@ static void __attribute__((noinline)) drum_synth_on(uint32_t note, uint32_t vel,
 }
 #if FELUCCA_STATTIC
 /* (2026-11-09, the owner) STATTIC DR: a synthesised drum, its instrument's sound made from its genome (2026-12-16:
- * the bit formulas, stattic_bits_make), shaped by HOME DR K3 BEND and K4 LENGTH (64: as made) and a few cents
+ * Microtonic's architecture, stattic_mt_make), shaped by HOME DR SWEEP and DECAY (64: as made) and a few cents
  * different every hit. The hats (C4 D4 E4) are one instrument: a hat cuts the one still sounding */
 static uint32_t stattic_micro_jit = 0x2545f491u;
 /* (2026-12-16, the owner) the echo: now and then the pattern gives the hat or the percussion (never both) an
@@ -358,13 +358,16 @@ static void __attribute__((noinline)) stattic_micro_on(uint32_t lane, uint32_t n
     v->active = 1;
     v->s[7] = 0;
     v->age = ++drums.age;
-    drums.synth[i] = 2;                             /* (2026-12-16: the bit formulas, stattic_bits.c) */
+    drums.synth[i] = 2;                             /* (2026-12-16: Microtonic's architecture, stattic_mt.c) */
     drums.kit[i] = (uint8_t)DRUM_STATTIC;
     x = stattic_micro_jit;
     x ^= x << 13; x ^= x >> 17; x ^= x << 5;
     stattic_micro_jit = x;
     tune16 = drum_tune[lane & 15u] * 16 + (int32_t)(x % 5u) - 2 + st_echo_semi * 16;
-    stattic_bits_make(&stattic_bits[i], lane, stattic_drum_dna[ST_LANE_CATEGORY[lane & 15u] & 3u], vel, tune16, bend, len);
+    {
+        st_gene_t g = st_gene_get(stattic_drum_dna, ST_LANE_CATEGORY[lane & 15u]);
+        stattic_mt_make(&stattic_mtv[i], lane, &g, vel, tune16, bend, len, x);
+    }
     stattic_echo_hit(lane, note, vel);              /* (2026-12-16: the hat's or the percussion's echo) */
 }
 #endif
@@ -522,7 +525,7 @@ static inline void drums_mix(int32_t *ml, int32_t *mr, int32_t *rev, int32_t *dl
         if (!v->active || !drums.synth[k])
             continue;
 #if FELUCCA_STATTIC
-        if (drums.synth[k] == 2u ? !db_render(&stattic_bits[k], ds_buf, m) : !ds_render(&drums.ds[k], ds_buf, m))
+        if (drums.synth[k] == 2u ? !mt_render(&stattic_mtv[k], ds_buf, m) : !ds_render(&drums.ds[k], ds_buf, m))
 #else
         if (!ds_render(&drums.ds[k], ds_buf, m))
 #endif
