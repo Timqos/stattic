@@ -551,12 +551,13 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         uint32_t seed=snow_next_seed(snow_seed(&candidate));
         if(k==TRK_DRUM){
             /* (2026-12-16, the owner's video) a phrase of the four drums (stattic_dr_phrase.c): its DIV and LENGTH
-             * (mostly quarters from 120 BPM), its echo, its locks below */
+             * (from 120 BPM quarter notes mixed in), its locks below */
             memset(next.pattern.drum,0,sizeof next.pattern.drum);memset(next.pattern.micro,0,sizeof next.pattern.micro);
             stattic_dr_tempo_grid(next.p,&seed);stattic_dr_echo(next.p,&seed);
             const uint8_t dp[]={P_SDIV,P_SLEN,SN_SUB,SN_MIX};
             for(uint32_t i=0;i<NELEM(dp);i++)mask[dp[i]/32u]|=1u<<(dp[i]%32u);
             stattic_dr_phrase(&next.pattern,(uint32_t)clamp(next.p[P_SLEN],1,NSTEP),15u,(uint32_t)clamp(next.p[SN_G_DENS],0,100),(uint32_t)clamp(next.p[SN_G_COMPLEX],0,100),&seed);
+            stattic_dr_quarter_mix(&next.pattern,(uint32_t)clamp(next.p[P_SLEN],1,NSTEP),15u,next.p[P_SDIV],&seed);   /* (quarter notes mixed in, from 120 BPM) */
         }else{
             snow_phrase(&candidate,role,seed,next.pattern.step);
             memcpy(next.pattern.micro,stattic_phrase_micro,sizeof next.pattern.micro);

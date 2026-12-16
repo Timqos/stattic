@@ -90,16 +90,14 @@ static void stattic_dr_phrase(stattic_pattern_t *p,uint32_t len,uint32_t which,u
         if(s<len&&dstep_has(&q.drum[s%32u],l))dstep_set(&p->drum[s],l,dstep_lvl(&q.drum[s%32u],l),0);
     }
 }
-/* DR's DIV: from 120 BPM 1/4 35 % (LENGTH 16), 1/16 30 %, 8T 15 %, 1/8 20 %; below 1/16 70 %, 8T 15 %, 1/8 15 %
- * (LENGTH 32) */
+/* (the owner's recording of his ideal: steps of 110-250 ms) DR's DIV: from 120 BPM 1/16 45 %, 8T 25 %, 1/8 30 %;
+ * below 1/16 70 %, 8T 15 %, 1/8 15 %. LENGTH 32. (Quarter notes: mixed into the rhythm, stattic_dr_mutate.c) */
 static void stattic_dr_tempo_grid(int16_t *pp,uint32_t *r)
 {
     uint32_t bpm=(uint32_t)song.g[G_BPM],x=snow_int(r,0,99),div;
-    /* (2026-12-16 14:03, the owner: "only add quarter notes to the rhythms") from 120 BPM quarter notes added to
-     * the grids it had: 1/4 35 %, 1/16 30 %, 8T 15 %, 1/8 20 % */
-    if(bpm>=120u)div=x<35u?0u:x<65u?2u:x<80u?4u:1u;
+    if(bpm>=120u)div=x<45u?2u:x<70u?4u:1u;
     else div=x<70u?2u:x<85u?4u:1u;
-    pp[P_SDIV]=(int16_t)div;pp[P_SLEN]=div==0u?16:32;
+    pp[P_SDIV]=(int16_t)div;pp[P_SLEN]=32;
 }
 /* (2026-12-16, the owner: "take the delays off the hats, the percussion and the snare") DR's echo: none (SN_SUB and
  * SN_MIX cleared; drums.c's echo plays nothing more) */

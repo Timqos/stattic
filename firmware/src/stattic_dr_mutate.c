@@ -107,11 +107,37 @@ static uint32_t st_lane_for(const stattic_pattern_t *p,uint32_t len,uint32_t s,u
     static const uint8_t base[4]={0,2,4,13};
     return base[cat&3u];
 }
+/* (2026-12-16 14:35, the owner: "from 120 BPM quarter notes mixed into the rhythms, not everything in quarters")
+ * one drum, for a stretch (a bar or half of one), played on the quarter notes: a hit on each beat (or every other
+ * one), its other hits there out. A quarter is 4 steps at 1/16, 3 at 8T, 2 at 1/8 */
+static uint32_t st_quarter_steps(int32_t div){return div==2?4u:div==4?3u:div==1?2u:div==3?8u:div==5?6u:1u;}
+static void st_mut_quarters(stattic_pattern_t *p,uint32_t len,uint32_t cat,uint32_t q,uint32_t *r)
+{
+    if(q<2u||len<2u*q)return;
+    uint32_t span=snow_prob(r,55)?4u*q:2u*q,n=(len+span-1u)/span,start=snow_int(r,0,n-1u)*span,every=snow_prob(r,70)?1u:2u;
+    uint32_t lane=st_lane_for(p,len,start,cat);
+    for(uint32_t s=start;s<start+span&&s<len;s++){
+        int l=st_lane_of(p,s,cat);
+        int beat=((s-start)%q)==0u&&(((s-start)/q)%every)==0u;
+        if(beat){if(l<0)st_mut_cell(p,s,lane,1u|(uint32_t)(s==start?LV_NORM:snow_prob(r,70)?LV_NORM:LV_SOFT)<<1);}
+        else if(l>=0&&!(cat==0u&&s==0u))st_mut_cell(p,s,(uint32_t)l,0);
+    }
+}
+/* a new beat's quarter notes (from 120 BPM): each drum of which now and then a stretch on the beats */
+static void stattic_dr_quarter_mix(stattic_pattern_t *p,uint32_t len,uint32_t which,int32_t div,uint32_t *r)
+{
+    if(song.g[G_BPM]<120)return;
+    for(uint32_t c=0;c<4u;c++)if((which>>c)&1u&&snow_prob(r,30)){
+        st_mut_quarters(p,len,c,st_quarter_steps(div),r);
+        if(snow_prob(r,25))st_mut_quarters(p,len,c,st_quarter_steps(div),r);
+    }
+}
 /* one small change of the pair c0, c0+1 (kick and snare, or hat and percussion) */
 static void st_mut_pair(stattic_snapshot_t *x,const track_t *t,uint32_t len,uint32_t c0,uint32_t *r)
 {
     stattic_pattern_t *p=&x->pattern;
     uint32_t cat=c0+(uint32_t)snow_prob(r,50),other=c0+c0+1u-cat,kind=snow_int(r,0,99);
+    if(song.g[G_BPM]>=120&&snow_prob(r,12)){st_mut_quarters(p,len,cat,st_quarter_steps(x->p[P_SDIV]),r);return;}   /* (quarter notes mixed in) */
     uint8_t hits[NSTEP];uint32_t nh=0;
     for(uint32_t s=0;s<len;s++)if(st_lane_of(p,s,cat)>=0)hits[nh++]=(uint8_t)s;
     if(kind>=82u){                                              /* a parameter lock of the pair's steps */
@@ -184,6 +210,7 @@ static uint32_t stattic_dr_mutate(stattic_snapshot_t *x,const track_t *t,uint32_
         before=x->pattern;
         int16_t sub=x->p[SN_SUB],mix=x->p[SN_MIX];
         stattic_dr_phrase(&x->pattern,len,3u<<c0,(uint32_t)clamp(x->p[SN_G_DENS],0,100),(uint32_t)clamp(x->p[SN_G_COMPLEX],0,100),r);
+        stattic_dr_quarter_mix(&x->pattern,len,3u<<c0,x->p[P_SDIV],r);
         stattic_dr_locks(t,&x->pattern,x->p,3u<<c0,len,r);
         if(knob)stattic_dr_echo(x->p,r);
         st_mut_nbuf=0;
