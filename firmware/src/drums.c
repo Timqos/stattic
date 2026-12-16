@@ -302,25 +302,6 @@ static st_echo_t st_echo[8];
 static uint8_t st_echo_busy;
 static int8_t st_echo_semi, st_echo_len;
 static void stattic_micro_on(uint32_t lane, uint32_t note, uint32_t vel);
-static void stattic_echo_hit(uint32_t lane, uint32_t note, uint32_t vel)
-{
-    static const uint8_t num[8] = {1, 3, 1, 1, 3, 2, 1, 5}, den[8] = {2, 4, 3, 1, 2, 3, 4, 4}, fb[4] = {130, 160, 190, 215};
-    uint32_t spec = (uint32_t)TDRUM->p[SN_SUB] & 31u, mix = (uint32_t)TDRUM->p[SN_MIX] & 63u, cat = spec & 3u;
-    if (st_echo_busy || !cat || cat > 2u || ST_LANE_CATEGORY[lane & 15u] != (cat == 1u ? 2u : 3u))
-        return;
-    uint32_t t = (spec >> 2) & 7u, bpm = (uint32_t)clamp(song.g[G_BPM], 40, 300);
-    int32_t gap = (int32_t)((uint64_t)FS * 60u * num[t] / ((uint64_t)bpm * den[t]));
-    uint32_t v = vel;
-    for (uint32_t i = 1, k = 0; i <= 1u + (mix & 3u) && k < 8u; k++) {
-        if (st_echo[k].vel)
-            continue;
-        v = v * fb[(mix >> 2) & 3u] >> 8;
-        if (v < 8u)
-            break;
-        st_echo[k] = (st_echo_t){gap * (int32_t)i, (uint8_t)lane, (uint8_t)note, (uint8_t)v, (uint8_t)i};
-        i++;
-    }
-}
 static void stattic_echo_run(uint32_t n)        /* (the mix's block: the echoes due) */
 {
     for (uint32_t k = 0; k < 8u; k++) {
@@ -368,7 +349,6 @@ static void __attribute__((noinline)) stattic_micro_on(uint32_t lane, uint32_t n
         st_gene_t g = st_gene_get(stattic_drum_dna, ST_LANE_CATEGORY[lane & 15u]);
         stattic_mt_make(&stattic_mtv[i], lane, &g, vel, tune16, bend, len, x);
     }
-    stattic_echo_hit(lane, note, vel);              /* (2026-12-16: the hat's or the percussion's echo) */
 }
 #endif
 /* the editor's audition (editor_dsyn.c DSYN_PLAY): queued, played by the audio ISR (drum_audition_poll) */

@@ -89,6 +89,17 @@ static void drums_catalog(void)
             assert(diff==1u);
         }
     }
+    for(int32_t sc=1;sc<(int32_t)NSCALES;sc+=3){                 /* (13:59, the owner) every drum's pitch in the song's key */
+        stattic_key_set(sc%12,sc);uint32_t m=scale_mask(TDRUM);int32_t root=TDRUM->p[P_ROOT];
+        for(uint32_t k=0;k<40u;k++){
+            st_gene_t g=stattic_dna_new(k&3u,&r);static mtv_t a;
+            for(uint32_t lane=0;lane<16;lane++)if(ST_LANE_CATEGORY[lane]==(k&3u)){
+                stattic_mt_make(&a,lane,&g,100,0,0,0,0);assert(!(a.base16&15));
+                assert((m&0xFFFu)==0xFFFu||((m>>((uint32_t)(a.base16/16-root+120)%12u))&1u));
+            }
+        }
+    }
+    stattic_key_set(0,1);
     {   /* the open hat rings longer than the closed one, the pedal shorter; kick 2 lower than the kick */
         static mtv_t h,o,pd,k1,k2;st_gene_t g=st_gene_get(stattic_drum_dna,2),k=st_gene_get(stattic_drum_dna,0);
         stattic_mt_make(&h,4,&g,100,0,0,0,0);stattic_mt_make(&o,5,&g,100,0,0,0,0);stattic_mt_make(&pd,6,&g,100,0,0,0,0);
@@ -104,8 +115,8 @@ static void drums_catalog(void)
     assert(hats==1u&&others==1u);
     puts("DR: four drums from genomes: PRESET new, reproducible, lengths, lanes moved, mutations, hat choke");
 }
-/* (2026-12-16, the owner's DrumBox) DR's beat as its SEQ GEN builds it; from 120 BPM slower steps; GEN PARM locks
- * and clean stutters (x2, never the kick); the echo for the hat or the percussion, or none */
+/* (2026-12-16, the owner's DrumBox) DR's beat as its SEQ GEN builds it; from 120 BPM mostly quarter notes; GEN PARM
+ * locks and clean stutters (x2, never the kick); no echo */
 static void drums_phrase(void)
 {
     init();song.g[G_BPM]=124;trk[TRK_DRUM].p[SN_G_STYLE]=40;
@@ -114,7 +125,7 @@ static void drums_phrase(void)
         trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);trk[TRK_DRUM].p[SN_G_DENS]=(int16_t)(g*7u%101u);
         assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
         const track_t *t=&trk[TRK_DRUM];uint32_t len=(uint32_t)t->p[P_SLEN],prev=99;
-        quarter+=t->p[P_SDIV]==2;assert((t->p[P_SDIV]==1||t->p[P_SDIV]==2||t->p[P_SDIV]==4)&&len>=16u&&len<=64u);
+        quarter+=t->p[P_SDIV]==0;assert((t->p[P_SDIV]==0||t->p[P_SDIV]==1||t->p[P_SDIV]==2||t->p[P_SDIV]==4)&&len>=16u&&len<=64u);
         for(uint32_t s=0;s<len;s++){
             uint32_t c=stattic_dr_cats(&t->dstep[s]);
             for(uint32_t l=0;l<16;l++)if(dstep_has(&t->dstep[s],l))assert(dstep_rat(&t->dstep[s],l)<=(ST_LANE_CATEGORY[l]?1u:0u));
@@ -126,14 +137,14 @@ static void drums_phrase(void)
         for(uint32_t i=0;i<NLOCK;i++)locks+=t->lock[i].step<NSTEP;
         uint32_t e=(uint32_t)t->p[SN_SUB]&3u;assert(e<=2u);echo[e]++;
     }
-    assert(quarter>=105u&&quarter<=170u);                      /* (from 120 BPM: 16ths 45 %, eighth triplets 25, eighths 30) */
+    assert(quarter>=130u&&quarter<=200u);                      /* (from 120 BPM: quarter notes 55 %) */
     assert(single<steps&&runs&&locks>=300u);
-    assert(echo[0]>60u&&echo[1]>60u&&echo[2]>60u);
+    assert(echo[0]==300u);                                       /* (13:59, the owner: no delays on the drums) */
     for(uint32_t i=0;i<4;i++)assert(kinds[i]>300u);
     song.g[G_BPM]=100;quarter=0;
     for(uint32_t g=0;g<200u;g++){trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();quarter+=trk[TRK_DRUM].p[P_SDIV]==2;}
     assert(quarter>=110u);                                       /* (below 120: mostly 16ths) */
-    puts("DR: 300 DrumBox beats: kick/snare styles, euclidean hats and prime percussion, 16ths / eighth triplets / eighths, GEN PARM locks, an echo or none");
+    puts("DR: 300 DrumBox beats: kick/snare styles, euclidean hats and prime percussion, quarter notes from 120 BPM, GEN PARM locks, no echo");
 }
 /* (2026-12-16, the owner) HOME 2 on DR: K1 kick+snare rhythm, K2 hat+perc rhythm (on the bar), K3 kick+snare
  * sounds, K4 hat+perc sounds (at once). Right mutates, left back the same way, right again forward (redo) */

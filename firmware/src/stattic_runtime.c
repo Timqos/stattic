@@ -582,6 +582,7 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
     }else{
         uint32_t own[ST_PARAM_WORDS];
         snow_design_section(&trk[k],role,knob==1u?FAM_EDIT:knob==2u?FAM_LFO:FAM_FX,own,next.p);
+        if(k==TRK_DRUM){next.p[P_DLY]=0;own[P_DLY/32u]|=1u<<(P_DLY%32u);}   /* (2026-12-16, the owner: no delay on the drums) */
         for(uint32_t i=0;i<ST_PARAM_WORDS;i++)mask[i]|=own[i];what|=ST_CHANGE_SOUND;
         if(knob==1u&&k!=TRK_DRUM&&!stattic_morph_ms(&trk[k]))what|=ST_CHANGE_FADE;   /* (the owner) K2's new sound enters softly
                                                                                      * (with MORPH it glides in instead) */

@@ -78,6 +78,19 @@ static uint32_t st_rate_inc(int32_t note)          /* (a modulator's rate: notes
 {
     return note>=0?pitch_inc((uint32_t)clamp(note,0,127)*16u):pitch_inc((uint32_t)(note+48)*16u)>>4;
 }
+/* (2026-12-16 13:59, the owner: "is it in the scale chosen on the SCALE page?") a drum's pitch: the nearest note of
+ * the song's key (DR carries it: stattic_key_set), the lower one on a tie */
+static uint32_t scale_mask(const track_t *t);
+static int32_t st_snap(int32_t note)
+{
+    uint32_t m=scale_mask(TDRUM);int32_t root=TDRUM->p[P_ROOT];
+    if((m&0xFFFu)==0xFFFu||!(m&0xFFFu))return note;
+    for(int32_t d=0;d<12;d++){
+        if((m>>((uint32_t)(note-d-root+120)%12u))&1u)return note-d;
+        if((m>>((uint32_t)(note+d-root+120)%12u))&1u)return note+d;
+    }
+    return note;
+}
 static const uint8_t DB_MUL[8]={1,3,5,7,2,9,11,13};
 /* (2026-12-16, the owner: four instruments) each lane plays its instrument's sound moved: semitones, and DECAY_K
  * steps (kick 2 lower; clap higher, shorter; the open hat long, the pedal short; the toms, crash, ride, shaker,
@@ -95,7 +108,7 @@ static void stattic_mt_make(mtv_t *s,uint32_t lane,const st_gene_t *g,uint32_t v
     memset(s,0,sizeof *s);
     s->wave=R->wave[st_gf(g,GF_WAVE)];
     v=st_gf(g,GF_NOTE);if(R->note_low)v=v*v/63u;
-    s->base16=(st_lerp(R->note_lo,R->note_hi,v,63)+semi)*16+tune16;
+    s->base16=st_snap(st_lerp(R->note_lo,R->note_hi,v,63)+semi)*16+tune16;
     s->pmode=R->pmode[st_gf(g,GF_PMODE)];
     v=st_gf(g,GF_PAMT);
     amt=s->pmode==MP_DECAY?st_lerp(R->damt_lo,R->damt_hi,v,63):st_lerp(1,s->pmode==MP_SINE?R->samt_hi:R->ramt_hi,v,63);

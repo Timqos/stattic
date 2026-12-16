@@ -90,25 +90,22 @@ static void stattic_dr_phrase(stattic_pattern_t *p,uint32_t len,uint32_t which,u
         if(s<len&&dstep_has(&q.drum[s%32u],l))dstep_set(&p->drum[s],l,dstep_lvl(&q.drum[s%32u],l),0);
     }
 }
-/* (the owner's recording of his ideal: steps of 110-250 ms, mostly 16ths at 120 BPM, some eighth triplets, some
- * eighths) DR's DIV: from 120 BPM 1/16 45 %, 8T 25 %, 1/8 30 %; below 1/16 70 %, 8T 15 %, 1/8 15 %. LENGTH 32 */
+/* DR's DIV: from 120 BPM 1/4 55 % (LENGTH 16), 1/8 25 %, 8T 10 %, 1/16 10 %; below 1/16 70 %, 8T 15 %, 1/8 15 %
+ * (LENGTH 32) */
 static void stattic_dr_tempo_grid(int16_t *pp,uint32_t *r)
 {
     uint32_t bpm=(uint32_t)song.g[G_BPM],x=snow_int(r,0,99),div;
-    if(bpm>=120u)div=x<45u?2u:x<70u?4u:1u;
+    /* (2026-12-16 13:59, the owner: "from 120 BPM quarter notes, I do not hear them") from 120 BPM mostly
+     * quarter notes (the beat stretched: no rattle), now and then eighths, eighth triplets, sixteenths */
+    if(bpm>=120u)div=x<55u?0u:x<80u?1u:x<90u?4u:2u;
     else div=x<70u?2u:x<85u?4u:1u;
-    pp[P_SDIV]=(int16_t)div;pp[P_SLEN]=32;
+    pp[P_SDIV]=(int16_t)div;pp[P_SLEN]=div==0u?16:32;
 }
-/* (2026-12-16, the owner: "now and then a delay on the hat or the percussion, one of them") DR's echo
- * (drums.c stattic_echo_hit): none four times in ten, else the hat's or the percussion's, its time, repeats,
- * feedback and colour */
+/* (2026-12-16, the owner: "take the delays off the hats, the percussion and the snare") DR's echo: none (SN_SUB and
+ * SN_MIX cleared; drums.c's echo plays nothing more) */
 static void stattic_dr_echo(int16_t *pp,uint32_t *r)
 {
-    if(snow_prob(r,40)){pp[SN_SUB]=0;pp[SN_MIX]=0;return;}
-    static const uint8_t times[10]={0,0,1,1,1,2,2,3,4,5};
-    uint32_t cat=snow_prob(r,50)?1u:2u,t=snow_prob(r,85)?times[snow_int(r,0,9)]:snow_int(r,6,7);
-    pp[SN_SUB]=(int16_t)(cat|t<<2);
-    pp[SN_MIX]=(int16_t)(snow_int(r,0,3)|snow_int(r,0,3)<<2|snow_int(r,0,3)<<4);
+    (void)r;pp[SN_SUB]=0;pp[SN_MIX]=0;
 }
 /* (DrumBox's GEN PARM) DR's parameter locks of the drums of which: on each of their hits, by PARM AMT (x 0.45), a
  * lock: SWEEP (its pitch) 35 %, LENGTH (with a PAN now and then: its air) 35 %, else a clean stutter, the hit twice
