@@ -403,12 +403,37 @@ static void stattic_parameter_locks(track_t *t,stattic_pattern_t *p,const int16_
  * like other instruments playing: another FM colour (RATIO with TONE), noise, BRIGHT (dark, lo-fi), a long or a
  * short DECAY, a pitch drop, DRIVE, another WAVE, HAMMER, AIR. The values are drawn whole, not near the base;
  * the locks hold to the next hit (seq.c lock_step). K1 and K2 draw them anew */
+static int16_t stattic_lock_val(const param_desc_t *d,int32_t base,int32_t sp,int32_t dir,uint32_t *r);
 static void stattic_sy_locks(track_t *t,stattic_pattern_t *p,const int16_t *base,uint32_t *r)
 {
     static const uint8_t ratios[7]={16,32,48,64,80,96,112},waves[4]={0,1,3,5};
     int ch=t==&trk[2];                              /* (CH too: its ratios to 64, no pitch drop) */
     uint32_t made=0,next=snow_int(r,0,3);
     for(uint32_t i=0;i<NLOCK;i++)p->lock[i].step=LOCK_FREE;
+    if(ch){    /* (2026-12-16, the owner: CH one calm sound) now and then a note a little brighter or darker, its air */
+        uint32_t want=snow_int(r,0,4);
+        for(uint32_t step=0;step<NSTEP&&made<want;step++){
+            if(!stattic_step_on(&p->step[step])||!snow_prob(r,30))continue;
+            uint32_t id=snow_prob(r,70)?P_E6:P_E5;const param_desc_t *d=track_desc(t,id);
+            int16_t v=stattic_lock_val(d,base[id],16,0,r);
+            if(v!=base[id])p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,v};
+        }
+        return;
+    }
+    if(!ch){   /* (2026-12-16, the owner: SY one sound, its pattern with parameter locks) on a quarter to a third of the
+                * hits one of its knobs moved: brighter / darker, shorter / longer, a sweep, the slow bits, crush, noise */
+        uint32_t pct=snow_int(r,22,36);
+        for(uint32_t step=0;step<NSTEP&&made<NLOCK;step++){
+            if(!stattic_step_on(&p->step[step])||!snow_prob(r,pct))continue;
+            static const uint8_t ids[7]={P_E6,P_DEC,SN_PAMT,P_E1,SN_SUB,SN_NOISE,P_E7};
+            static const uint8_t spans[7]={40,24,24,48,48,50,40};
+            uint32_t w=snow_int(r,0,6),id=ids[w];const param_desc_t *d=track_desc(t,id);
+            int16_t v=stattic_lock_val(d,base[id],spans[w],0,r);
+            if(id==SN_PAMT)v=(int16_t)(snow_prob(r,60)?-(int32_t)snow_int(r,5,24):(int32_t)snow_int(r,5,24));
+            if(v!=base[id])p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,v};
+        }
+        return;
+    }
     for(uint32_t step=0;step<NSTEP&&made<NLOCK;step++){
         if(!stattic_step_on(&p->step[step])||step<next)continue;
         next=step+snow_int(r,3,4);
@@ -537,7 +562,10 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
             memcpy(next.pattern.micro,stattic_phrase_micro,sizeof next.pattern.micro);
         }
         for(uint32_t i=0;i<NLOCK;i++)next.pattern.lock[i].step=LOCK_FREE;
-        if(k==1u||k==2u)stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);   /* (SY, CH: their sound changing every 3-4 steps) */
+        if(k==2u){                                       /* (2026-12-16, the owner) CH: its melody as notes (dyads, triads written) */
+            next.p[SN_PLAY_MODE]=1;next.p[P_CHORD]=0;mask[SN_PLAY_MODE/32u]|=1u<<(SN_PLAY_MODE%32u);mask[P_CHORD/32u]|=1u<<(P_CHORD%32u);
+        }
+        if(k==1u||k==2u)stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);   /* (SY: a few knobs moved; CH: hardly) */
         else if(k==TRK_DRUM)stattic_dr_locks(&trk[k],&next.pattern,next.p,15u,(uint32_t)clamp(next.p[P_SLEN],1,NSTEP),&seed);
         else stattic_parameter_locks(&trk[k],&next.pattern,next.p,role,&seed);
         snow_seed_put(&candidate,seed);
@@ -614,7 +642,7 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         if(knob==1u&&k==2u){                                 /* (the owner) CH: a loud new sound is trimmed down */
             next.p[P_ED_FX]=(int16_t)clamp(next.p[P_ED_FX]+stattic_ch_trim(next.p)+stattic_space_trim(next.p),-64,63);mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);   /* (+ its space's level) */
         }
-        if(k==1u){next.p[P_VOICE]=V_POLY;next.p[SN_PLAY_MODE]=1;}
+        if(k==1u){next.p[P_VOICE]=V_MONO;next.p[SN_PLAY_MODE]=1;}   /* (2026-12-16, the owner: SY one note at a time, none doubled) */
         if(k==TRK_DRUM&&knob==2u){next.p[SN_L2_DEST]=(int16_t)(1u+(uint32_t)next.p[SN_L2_DEST]%4u);if(!next.p[SN_L2_DEPTH])next.p[SN_L2_DEPTH]=24;}
     }
     f=STATTIC_GUARD_SAVE();

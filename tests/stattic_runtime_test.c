@@ -363,22 +363,28 @@ static void kick_no_ratchet(void)
 }
 /* (2026-12-13, the owner) SY plays percussion: a rhythm in key, its sound locked anew every 3-4 steps on a hit,
  * K1 and K2 drawing the locks; every K2 sound a lo-fi family */
+/* (2026-12-16, the owner) SY: one bit sound (a family of twelve, MONO) a pattern, melodies and arpeggios in the key,
+ * not dense, one note a step, a quarter to a third of the hits with a parameter lock (one knob moved) */
 static void sy_percussion(void)
 {
     init();stattic_key_set(0,1);trk[1].p[SN_MORPH_TIME]=0;      /* (no glide: the new values at once) */
-    for(uint32_t g=0;g<40u;g++){
+    uint32_t arps=0,melodies=0;
+    for(uint32_t g=0;g<60u;g++){
         trk[1].p[SN_G_SEED]=(int16_t)(g*7u&127u);
         assert(!stattic_prepare(1,g&1u?1u:0u));for(int i=0;i<4;i++)block();
-        track_t *t=&trk[1];uint32_t hits=0,locks=0;int last=-10;
-        for(uint32_t i=0;i<NSTEP;i++)hits+=t->step[i].time==ST_NOTE&&t->step[i].n;
-        assert(hits>0u&&part_in_key(t));
+        track_t *t=&trk[1];uint32_t hits=0,locks=0,locked=0,len=(uint32_t)t->p[P_SLEN],regular=0;
+        for(uint32_t i=0;i<len;i++)if(t->step[i].time==ST_NOTE&&t->step[i].n){hits++;assert(t->step[i].n==1u);}
+        assert(hits>0u&&hits*2u<=len+2u&&part_in_key(t));                /* (not dense: half the steps at most) */
+        for(uint32_t i=0;i+2u<len;i+=2u)regular+=t->step[i].time==ST_NOTE&&t->step[i+2u].time==ST_NOTE&&t->step[i+1u].time==ST_REST;
+        if(regular>=6u)arps++;else melodies++;
         for(uint32_t s=0;s<NSTEP;s++){int here=0;
             for(uint32_t i=0;i<NLOCK;i++)if(t->lock[i].step==s){here=1;locks++;assert(p_lockable(t->lock[i].param));}
-            if(here){assert((int)s-last>=3);assert(t->step[s].time==ST_NOTE);last=(int)s;}}
-        assert(locks>=2u);
-        if(g&1u){int f=t->p[SN_RATIO3]-100;assert(f>=0&&f<12);assert(t->p[SN_ALG]==0);}
+            if(here){locked++;assert(t->step[s].time==ST_NOTE);}}
+        assert(locked*100u<=hits*60u);
+        if(g&1u){int f=t->p[SN_RATIO3]-100;assert(f>=0&&f<12);assert(t->p[P_VOICE]==V_MONO);}
     }
-    puts("stattic SY: percussion in key, its sound locked every 3-4 steps on a hit, K2 a lo-fi family");
+    assert(arps>=8u&&melodies>=8u);
+    printf("stattic SY: one bit sound, melodies (%u) and arpeggios (%u) in key, MONO, a few parameter locks\n",melodies,arps);
 }
 int main(void)
 {

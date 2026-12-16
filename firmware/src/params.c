@@ -302,7 +302,8 @@ static const param_desc_t *track_desc(const track_t *t, uint32_t id)
     if (t->p[P_ESYNC] && (id == P_ATK || id == P_DEC || id == P_REL))   /* ENV SYNC: note values */
         return &ESYNC_DESC[id == P_ATK ? 0 : id == P_DEC ? 1 : 2];
 #if FELUCCA_STATTIC
-    if (id == P_ATK && t >= trk && t < trk + 3) {    /* (2026-11-10, the owner) BS, SY, CH: an attack of 40 ms at least */
+    if (id == P_ATK && (t == &trk[0] || t == &trk[2])) {   /* (2026-11-10, the owner) BS, CH: an attack of 40 ms at least
+                                                     * (2026-12-16: SY's bit percussion snaps) */
         static const param_desc_t atk = PD("ATK", F_TIME, ST_ATK_MIN, 127, ST_ATK_MIN);
         return &atk;
     }
