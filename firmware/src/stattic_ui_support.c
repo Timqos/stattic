@@ -42,10 +42,24 @@ static uint32_t stattic_pending_solo_bits(void) { return stattic_ms_pending?song
  * BITS and four hex digits of its sounds' genomes, or, a while after K1 / K2 turned, RTM and four of the rhythm
  * (the one waiting for its bar); each digit rolls, a step every 30 ms, to the number it is to show */
 static uint16_t st_name_shown[NTRK];static uint8_t st_name_mode[NTRK];static uint32_t st_name_ms[NTRK];
-/* (2026-12-16 14:49, the owner: "not preset names: codes that change as the knobs turn, on every channel, just for
- * the look") BS, SY, CH: SND and four hex digits of the sound, or, a while after a GEN knob turned, that knob's
- * own (K1 SEQ: the pattern, K2 SND, K3 LFO, K4 FX), the change waiting for its bar counted already */
-static uint32_t stattic_part_knob_ms[NTRK];static uint8_t stattic_part_knob[NTRK];
+/* (2026-12-16 14:49 / 14:59, the owner: "random codes instead of preset names on BS, SY, CH, running as I turn the
+ * knobs 1-4: only while I turn them, never by themselves") each part's code moves only by the GEN knobs: every detent
+ * rolls one to three of its four hex digits a step (right forward, left back); the prefix names the knob turned last
+ * (K1 SEQ, K2 SND, K3 LFO, K4 FX). Nothing else changes it */
+static uint16_t stattic_part_code_v[NTRK]={0x3A7Fu,0xC51Eu,0x82D4u,0};static uint8_t stattic_part_knob[NTRK]={1,1,1,1};
+static void stattic_part_code_turn(uint32_t k,uint32_t knob,int32_t s)
+{
+    k%=NTRK;stattic_part_knob[k]=(uint8_t)(knob&3u);
+    for(int32_t n=s<0?-s:s;n>0;n--){
+        uint32_t h=st_mix32((uint32_t)stattic_part_code_v[k]*2654435761u^knob*0x9e3779b9u^(uint32_t)n),m=1u+h%3u;
+        for(uint32_t j=0;j<m;j++){
+            uint32_t i=((h>>(4u+j*3u))%4u)*4u,d=(stattic_part_code_v[k]>>i)&15u;
+            d=(d+(s>0?1u:15u))&15u;
+            stattic_part_code_v[k]=(uint16_t)((stattic_part_code_v[k]&~(15u<<i))|(d<<i));
+        }
+    }
+    stattic_ui_dirty=1;
+}
 /* the header's code: prefix, then want's four hex digits, each rolling a step every 30 ms towards it */
 static void st_code_roll(uint32_t k,uint32_t mode,uint16_t want,const char *w,char *b)
 {
@@ -80,15 +94,11 @@ static void stattic_drum_kit_name(char *b)
 }
 static void stattic_part_code(const track_t *t,char *b)
 {
-    uint32_t k=(uint32_t)(t-trk)%NTRK,h=0x811c9dc5u,knob=fm1_ms-stattic_part_knob_ms[k]<1800u&&stattic_part_knob_ms[k]?stattic_part_knob[k]&3u:1u;
-    const stattic_change_t *q=&stattic_change[k];
-    const int16_t *p=q->armed?q->value.p:t->p;
-    static const char *const pre[4]={"SEQ ","SND ","LFO ","FX "};
-    if(knob==0u){
-        const step_t *st=q->armed&&(q->what&ST_CHANGE_PATTERN)?q->value.pattern.step:t->step;
-        for(uint32_t s=0;s<NSTEP;s++)h=st_mix32(h^((uint32_t)st[s].note[0]|(uint32_t)st[s].time<<8|(uint32_t)st[s].n<<12)^s<<20);
-    }else for(uint32_t id=0;id<P_COUNT;id++)h=st_mix32(h^(uint32_t)(uint16_t)p[id]^id<<16^knob<<28);
-    st_code_roll(k,knob,(uint16_t)h,pre[knob],b);
+    static const char *const pre[4]={"SEQ ","SND ","LFO ","FX "};static const char hex[]="0123456789ABCDEF";
+    uint32_t k=(uint32_t)(t-trk)%NTRK,n=0;const char *w=pre[stattic_part_knob[k]&3u];
+    while(w[n]){b[n]=w[n];n++;}
+    for(uint32_t i=0;i<4u;i++)b[n+i]=hex[(stattic_part_code_v[k]>>(12u-4u*i))&15u];
+    b[n+4u]=0;
 }
 static void stattic_sound_name(const track_t *t,char *b)
 {
