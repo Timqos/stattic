@@ -32,7 +32,7 @@ typedef struct {
     uint16_t blk, oatk, natk, ngap;
     uint8_t wave, pmode, fmode, nenv, nsrc, form, p1, p2, p3, cbits, chold, holdn, bursts;
 } mtv_t;
-static mtv_t stattic_mtv[NDRUM] __attribute__((section(".pool")));
+static mtv_t stattic_mtv[NDRUM] __attribute__((section(".lowram")));   /* (.lowram: app.ld, main.c; the pool keeps its 8 KiB spare) */
 /* (Fractal Bits) a bit formula of time: 8 bits a sample */
 static uint32_t db_formula(uint32_t f, uint32_t t, uint32_t p1, uint32_t p2, uint32_t p3)
 {

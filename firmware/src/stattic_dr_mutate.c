@@ -17,7 +17,7 @@ typedef struct { uint32_t op[ST_MUT_ROPS]; uint16_t n,at; } st_mut_rhythm_t;
 typedef struct { uint32_t x[ST_MUT_SOPS]; uint8_t lane[ST_MUT_SOPS]; uint16_t n,at; } st_mut_sound_t;   /* x: old ^ new (back and forward the same);
                                                   * lane: the genome word | first << 7 */
 static st_mut_rhythm_t st_mut_r[2] __attribute__((section(".pool")));
-static st_mut_sound_t st_mut_s[2] __attribute__((section(".pool")));
+static st_mut_sound_t st_mut_s[2];   /* (.bss: the pool keeps its 8 KiB spare) */
 static uint32_t st_mut_buf[160] __attribute__((section(".pool")));
 static uint32_t st_mut_nbuf;
 static void stattic_dr_hist_clear(void)
