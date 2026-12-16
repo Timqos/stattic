@@ -23,7 +23,7 @@ static uint32_t st_gf_put(uint32_t g,uint32_t f,uint32_t v)
 /* (2026-12-16, the owner's Fractal Bits video) lane's sound for genome g into voice s: the formula, its numbers,
  * the rate, the gate, the crush, by the lane's role. vel the hit, tune16 1/16 semitones, bendm / lenm HOME 1
  * BEND and LENGTH (-64 .. 63) */
-static const uint8_t DB_MUL[8]={1,3,5,7,2,9,11,13},DB_SH[8]={1,1,2,2,3,4,6,8},DB_DROP[8]={0,0,0,1,2,3,4,5};
+static const uint8_t DB_MUL[8]={1,3,5,7,2,9,11,13},DB_SH[8]={1,1,1,1,1,2,3,4},DB_DROP[8]={0,0,0,0,1,1,2,3};
 static const int16_t DB_LP[4]={32767,22000,14000,8000},DB_HP[4]={1500,3000,5500,9000};
 /* (2026-12-16, the owner: four instruments again) each lane plays its instrument's sound moved: semitones, and
  * DECAY_K steps (kick 2 lower; clap higher, shorter; the open hat long, the pedal short; the toms, crash, ride,
@@ -31,6 +31,11 @@ static const int16_t DB_LP[4]={32767,22000,14000,8000},DB_HP[4]={1500,3000,5500,
 static const int8_t ST_LANE_SEMI[16]={0,-3,0,3,0,0,0,7,-3,-5,2,12,9,14,4,11},ST_LANE_DEC[16]={0,4,0,-2,0,18,-6,-6,-3,4,0,10,6,-6,0,-2};
 static const uint8_t ST_DR_REP[4]={0,2,6,11};             /* (the lane each instrument's sound is made on) */
 static const uint8_t ST_DR_MEAS[4]={0,2,4,14};            /* (a lane of each, little moved: its loudness checked there) */
+/* (2026-12-16, the owner's recording of his ideal: measured) the kick a deep 808-like boom: a sine starting ~100-150
+ * Hz, down to 40-65 Hz in 20-40 ms, ringing 0.4-2.5 s, loud, a click on it, some bits on it now and then; the others
+ * mostly tonal digital hits (bit formulas: combs, pings, metal), 10 ms - 1 s, a quarter under 30 ms, half under
+ * 90 ms, a tenth near a second: the snare a mid body with noise, a hit or a block cut hard; the hat high and short,
+ * now and then an open wash; the percussion pings and blips, now and then a long tone, a pitch falling or rising */
 static void stattic_bits_make(dbits_t *s,uint32_t lane,uint32_t g,uint32_t vel,int32_t tune16,int32_t bendm,int32_t lenm)
 {
     uint32_t role=ST_LANE_CATEGORY[lane&15u]&3u;
@@ -38,53 +43,55 @@ static void stattic_bits_make(dbits_t *s,uint32_t lane,uint32_t g,uint32_t vel,i
     lenm+=ST_LANE_DEC[lane&15u]*3;lane=ST_DR_REP[role];
     uint32_t A=st_gf(g,GF_BODY),P=st_gf(g,GF_PITCH),D=st_gf(g,GF_DECAY),B=st_gf(g,GF_BEND),T=st_gf(g,GF_BTIME),
              N=st_gf(g,GF_NOISE),F=st_gf(g,GF_FILTER),C=st_gf(g,GF_CRUSH),S=st_gf(g,GF_STUT),G=st_gf(g,GF_GAP),R=st_gf(g,GF_COLOR);
-    static const uint8_t bend[8]={0,3,7,12,19,24,36,48};
-    /* lengths: lo .. hi ms, and their decay (DECAY_K index, -60 dB) */
-    static const uint16_t lo[5]={180,70,20,50,120},hi[5]={600,320,160,450,500};
-    static const uint8_t ilo[5]={68,50,26,44,60},ihi[5]={91,79,66,86,88};
-    uint32_t k=lane==1u?4u:role;
-    int32_t ms=(int32_t)(lo[k]+(uint32_t)(hi[k]-lo[k])*D*D/225u),idx=(int32_t)(ilo[k]+(uint32_t)(ihi[k]-ilo[k])*D/15u);
-    if(lane==9u)ms=ms*8/5,idx+=8;                      /* (D4: the longer hat) */
-    ms=ms*(128+lenm)/128;idx+=lenm/3;
+    static const uint8_t bend[8]={0,0,3,7,12,12,19,24};
+    /* lengths (DECAY_K index to -60 dB: 26 ~20 ms, 44 ~50, 57 ~100, 70 ~200, 83 ~400, 96 ~800, 109 ~1.6 s) */
+    static const uint8_t ilo[4]={84,40,22,30},ihi[4]={116,92,66,104};
+    int32_t idx=(int32_t)(ilo[role]+(uint32_t)(ihi[role]-ilo[role])*D/15u)+lenm/3;
+    int32_t ms;
+    { int32_t e=idx;ms=5;while(e>=19){ms=ms*27/10;e-=19;}ms=ms*(19+e)/19; }   /* (about 5 x e^(idx/19) ms) */
     int32_t blocks=ms*(int32_t)FS/1000/CTL;if(blocks<2)blocks=2;
     int32_t note;
     memset(s,0,sizeof *s);
     s->lfsr=st_mix32(g^0x2545f491u)|1u;
     s->form=(uint8_t)A;s->p1=DB_MUL[R+4u*(G&1u)];s->p2=(uint8_t)(3u+N);s->p3=(uint8_t)(6u+G*2u);
     s->mask=(uint8_t)(0xFFu&~((1u<<DB_DROP[C])-1u));s->sh=DB_SH[C];s->ka=32767;
-    s->bend=bend[B]*16;s->kpe=(int32_t)ds_k32(10u+T*10u);
-    if(role==ST_ROLE_KICK){                                     /* a deep sine falling, some bits on top */
-        s->kind=DB_KICK;note=28+(int32_t)(P*12u/31u);
-        s->bend=(16+(int32_t)B*5)*16;s->kpe=(int32_t)ds_k32(16u+T*7u);
-        s->click=6000+(int32_t)R*3000;s->grit=(uint8_t)(A>=5u?(A-4u)*80u:0u);
-        s->p1=DB_MUL[R];s->p2=(uint8_t)(5u+N);
-        s->att=1;s->kdec=(int32_t)ds_k32((uint32_t)clamp(idx,0,127));
+    s->bend=bend[B]*16;s->kpe=(int32_t)ds_k32(12u+T*8u);s->att=1;
+    s->kdec=(int32_t)ds_k32((uint32_t)clamp(idx,0,127));
+    if(role==ST_ROLE_KICK){                                     /* the boom */
+        s->kind=DB_KICK;note=28+(int32_t)(P*8u/31u);
+        s->bend=(10+(int32_t)B)*16;s->kpe=(int32_t)ds_k32(20u+T*4u);
+        s->click=4000+(int32_t)R*2500;s->grit=(uint8_t)(A>=6u?(A-5u)*50u:0u);
+        s->p1=DB_MUL[R];s->p2=(uint8_t)(6u+N);
+        if(S==3u)s->hold=(uint16_t)(blocks/4);                  /* (now and then held a while: a sub that sings) */
     }else{
-        if(role==ST_ROLE_SNARE){note=40+(int32_t)(P*24u/31u);s->noise=(uint8_t)(A<4u?4u:2u);}
-        else if(role==ST_ROLE_HAT){note=64+(int32_t)(P*24u/31u);s->noise=(uint8_t)(A<3u?6u:A<5u?3u:1u);s->kh=6000+(int32_t)F*2500;}
-        else{note=lane==1u?12+(int32_t)(P*20u/31u):20+(int32_t)(P*50u/31u);s->noise=(uint8_t)(N==7u?3u:0u);
+        static const int16_t lp_s[4]={14000,9000,6000,4000},lp_p[4]={12000,8000,5000,3000};
+        /* (a tonal ping: a sine with a bit formula mixed in, for the percussion half the time, for snare and hat now
+         * and then; else the formula itself, at rates low enough to stay a tone) */
+        int ping=role==ST_ROLE_PERC?(A==0u||A==1u||A==5u||A==6u):A<=1u;
+        if(ping){s->kind=DB_KICK;s->grit=(uint8_t)(10u+R*14u+(N&3u)*8u);s->p2=(uint8_t)(4u+(N>>1));}
+        else if(role!=ST_ROLE_HAT){static const uint8_t tf[8]={5,5,5,0,4,2,5,3};s->form=tf[A];s->p1=(uint8_t)(1u+(R&1u)+(G&1u));}   /* (tonal formulas, low multipliers)*/
+        if(role==ST_ROLE_SNARE){note=ping?48+(int32_t)(P*16u/31u):36+(int32_t)(P*18u/31u);s->noise=(uint8_t)(N<2u?2u:N<5u?1u:0u);s->kh=900+(int32_t)(F&3u)*500;s->ka=lp_s[F>>1];}
+        else if(role==ST_ROLE_HAT){note=ping?86+(int32_t)(P*14u/31u):60+(int32_t)(P*20u/31u);s->noise=(uint8_t)(N<2u?3u:N<5u?1u:0u);s->kh=3000+(int32_t)F*1200;s->ka=F<4u?32767:20000;}
+        else{note=ping?50+(int32_t)(P*40u/31u):30+(int32_t)(P*30u/31u);s->noise=(uint8_t)(N==7u?1u:0u);s->ka=lp_p[F&3u];
             if(G==3u)s->bend=-s->bend;}                       /* (now and then rising) */
-        if(role!=ST_ROLE_HAT){if(F<4u)s->ka=DB_LP[F];else s->kh=DB_HP[F-4u];}
-        s->click=role==ST_ROLE_HAT?0:2000+(int32_t)R*1500;
-        s->kdec=(int32_t)ds_k32((uint32_t)clamp(idx,0,127));
-        if(S==0u)s->att=1;                                        /* a hit */
-        else if(S==1u){s->att=1;s->hold=(uint16_t)(blocks*4/5);s->rel=20000;}   /* a block cut hard */
-        else if(S==2u){s->att=(uint16_t)(blocks*3/10);s->kdec=(int32_t)ds_k32((uint32_t)clamp(idx-10,0,127));}   /* a swell */
-        else{s->att=1;s->hold=(uint16_t)(blocks*2/5);s->kdec=(int32_t)ds_k32((uint32_t)clamp(idx-8,0,127));}  /* held, then falling */
-        if(!s->att)s->att=1;
+        s->click=role==ST_ROLE_HAT?0:1500+(int32_t)R*1000;
+        if(S==1u||(S==3u&&role!=ST_ROLE_PERC)){s->hold=(uint16_t)(blocks*3/5);s->rel=20000;}   /* a block cut hard */
+        else if(S==2u){s->hold=(uint16_t)(blocks/4);}           /* (a short hold, then the fall) */
+        if(role==ST_ROLE_HAT&&S==3u){s->kdec=(int32_t)ds_k32((uint32_t)clamp(idx+30,0,127));s->hold=(uint16_t)(blocks*2);}   /* (an open wash) */
+        if(role==ST_ROLE_PERC&&S==3u&&D>=12u)s->kdec=(int32_t)ds_k32((uint32_t)clamp(idx+14,0,127));                         /* (a long tone) */
     }
     if(bendm>0)s->bend+=s->bend>=0?bendm*8:-bendm*8;else if(bendm<0)s->bend=s->bend*(64+bendm)/64;
     s->base16=(note+semi)*16+(int32_t)(st_mix32(g)&15u)+tune16;
     s->tph=(((st_mix32(g^0x68e31da4u)>>8)&0x1FFFu)|(1u<<s->p3)|(1u<<s->p2))<<16;   /* (t starts on: its slow bits already set) */
     s->pe=s->bend?32767:0;
-    s->blk=1;s->env=0;s->env_to=(int32_t)(32767u/s->att);
+    s->blk=1;s->env=0;s->env_to=32767;
     db_pitch(s);
     s->gain=(int32_t)vel*258;
     s->lg=db_q10((uint32_t)clamp(128+stattic_dr_trim(lane,A,N,C,D,F),0,255));
 }
 /* the loudest 10 ms of lane's sound g (its first 150 ms), in dB from its role's middle (tests/stattic_dr_level.c):
  * a draw far off it (a formula silent there, a dark crush) is drawn again */
-static const int16_t ST_DR_MID[5]={370,345,330,346,346};             /* (1/4 dB: kick, snare, hat, percussion, the low one) */
+static const int16_t ST_DR_MID[5]={372,348,334,348,346};             /* (1/4 dB: kick, snare, hat, percussion, the low one) */
 static int32_t stattic_dna_level(uint32_t lane,uint32_t g)
 {
     static dbits_t s;int32_t buf[CTL];uint64_t win[14]={0},best=0;uint32_t k=ST_LANE_CATEGORY[lane&15u]&3u;

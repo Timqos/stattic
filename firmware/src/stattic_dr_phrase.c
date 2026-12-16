@@ -90,14 +90,13 @@ static void stattic_dr_phrase(stattic_pattern_t *p,uint32_t len,uint32_t which,u
         if(s<len&&dstep_has(&q.drum[s%32u],l))dstep_set(&p->drum[s],l,dstep_lvl(&q.drum[s%32u],l),0);
     }
 }
-/* (the owner: "from 120 BPM slower, so it does not rattle") DR's DIV: DrumBox plays its 32 16ths at 60-140 BPM;
- * from 120 BPM DR's steps are eighths six times in ten (the DrumBox beat at half the tempo), quarters three, 16ths
- * one; below 120 16ths mostly, eighths now and then. LENGTH 32 */
+/* (the owner's recording of his ideal: steps of 110-250 ms, mostly 16ths at 120 BPM, some eighth triplets, some
+ * eighths) DR's DIV: from 120 BPM 1/16 45 %, 8T 25 %, 1/8 30 %; below 1/16 70 %, 8T 15 %, 1/8 15 %. LENGTH 32 */
 static void stattic_dr_tempo_grid(int16_t *pp,uint32_t *r)
 {
     uint32_t bpm=(uint32_t)song.g[G_BPM],x=snow_int(r,0,99),div;
-    if(bpm>=120u)div=x<60u?1u:x<90u?0u:2u;
-    else div=x<75u?2u:1u;
+    if(bpm>=120u)div=x<45u?2u:x<70u?4u:1u;
+    else div=x<70u?2u:x<85u?4u:1u;
     pp[P_SDIV]=(int16_t)div;pp[P_SLEN]=32;
 }
 /* (2026-12-16, the owner: "now and then a delay on the hat or the percussion, one of them") DR's echo

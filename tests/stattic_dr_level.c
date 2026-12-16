@@ -37,22 +37,29 @@ int main(void)
     TDRUM->p[P_LEVEL] = 100;
     TDRUM->p[P_E1] = 127; TDRUM->p[P_E2] = 0; TDRUM->p[P_E3] = 64; TDRUM->p[P_E4] = 64;
     memset(snow_offset, 0, sizeof snow_offset);
-    static const float target[4] = {-11.0f, -16.5f, -20.3f, -16.5f};
+    static const float target[4] = {-9.5f, -16.0f, -19.5f, -16.0f};
     uint32_t r = 0x1234567u;
-    for (uint32_t l = 0; l < 16; l++)
+    /* (2026-12-16: four drums) each made on its lane of ST_DR_REP (the trims' lane), played on a little-moved one */
+    static const uint8_t meas_lane[4] = {0, 2, 4, 14};
+    memset(L, 0, sizeof L);
+    for (uint32_t l = 0; l < 16; l++) {
+        uint32_t c = 0; while (c < 4u && ST_DR_REP[c] != l) c++;
+        if (c == 4u) continue;
         for (uint32_t k = 0; k < NS; k++) {
-            G[l][k] = stattic_dna_new(l, &r);
-            stattic_drum_dna[l] = G[l][k];
+            G[l][k] = stattic_dna_new(c, &r);
+            stattic_drum_dna[c] = G[l][k];
             memset(&drums, 0, sizeof drums);
-            drum_on(LANE_NOTE[l], 110);
+            drum_on(LANE_NOTE[meas_lane[c]], 110);
             L[l][k] = meas();
         }
+    }
     if (getenv("MID")) {
         printf("static const int16_t ST_DR_MID[5]={");
         for (uint32_t k = 0; k < 5u; k++) {
             double sum = 0; uint32_t n = 0;
-            for (uint32_t l = 0; l < 16; l++) if ((l == 1u ? 4u : ST_LANE_CATEGORY[l]) == k)
-                for (uint32_t i = 0; i < NS; i++) { sum += stattic_dna_level(l, G[l][i]) + ST_DR_MID[k]; n++; }
+            for (uint32_t l = 0; l < 16; l++) if (k < 4u && ST_DR_REP[k] == l)
+                for (uint32_t i = 0; i < NS; i++) { sum += stattic_dna_level(ST_DR_MEAS[k], G[l][i]) + ST_DR_MID[k]; n++; }
+            if (!n) { n = 1; sum = ST_DR_MID[k]; }
             printf("%d%s", (int)lrint(sum / n), k < 4 ? "," : "};\n");
         }
         return 0;
@@ -60,7 +67,7 @@ int main(void)
     if (!getenv("FIT")) {
         for (uint32_t role = 0; role < 4; role++) {
             double s = 0, s2 = 0, lo = 99, hi = -99; uint32_t n = 0;
-            for (uint32_t l = 0; l < 16; l++) if (ST_LANE_CATEGORY[l] == role)
+            for (uint32_t l = 0; l < 16; l++) if (ST_DR_REP[role] == l)
                 for (uint32_t k = 0; k < NS; k++) { double v = L[l][k]; s += v; s2 += v * v; n++; if (v < lo) lo = v; if (v > hi) hi = v; }
             double m = s / n;
             printf("role %u: mean %.1f dB (target %.1f) sd %.1f  min %.1f max %.1f\n", role, m, target[role], sqrt(s2 / n - m * m), lo, hi);
@@ -77,6 +84,7 @@ int main(void)
             static double sum[16][16]; static uint32_t cnt[16][16];
             memset(sum, 0, sizeof sum); memset(cnt, 0, sizeof cnt);
             for (uint32_t l = 0; l < 16; l++) for (uint32_t k = 0; k < NS; k++) {
+                if (ST_DR_REP[ST_LANE_CATEGORY[l]] != l) break;      /* (the four drums' lanes only) */
                 uint32_t ro = ST_LANE_CATEGORY[l], g = G[l][k];
                 float pred = fl[l];
                 for (uint32_t j = 0; j < 5; j++) pred += tab[j][ro][st_gf(g, fld[j])];

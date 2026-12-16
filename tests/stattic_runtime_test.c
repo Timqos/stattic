@@ -110,7 +110,7 @@ static void drums_phrase(void)
         trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);trk[TRK_DRUM].p[SN_G_DENS]=(int16_t)(g*7u%101u);
         assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
         const track_t *t=&trk[TRK_DRUM];uint32_t len=(uint32_t)t->p[P_SLEN],prev=99;
-        quarter+=t->p[P_SDIV]==0;assert(t->p[P_SDIV]>=0&&t->p[P_SDIV]<=2&&len>=16u&&len<=64u);
+        quarter+=t->p[P_SDIV]==2;assert((t->p[P_SDIV]==1||t->p[P_SDIV]==2||t->p[P_SDIV]==4)&&len>=16u&&len<=64u);
         for(uint32_t s=0;s<len;s++){
             uint32_t c=stattic_dr_cats(&t->dstep[s]);
             for(uint32_t l=0;l<16;l++)if(dstep_has(&t->dstep[s],l))assert(dstep_rat(&t->dstep[s],l)<=(ST_LANE_CATEGORY[l]?1u:0u));
@@ -122,14 +122,14 @@ static void drums_phrase(void)
         for(uint32_t i=0;i<NLOCK;i++)locks+=t->lock[i].step<NSTEP;
         uint32_t e=(uint32_t)t->p[SN_SUB]&3u;assert(e<=2u);echo[e]++;
     }
-    assert(quarter>=60u&&quarter<=125u);                       /* (from 120 BPM: eighths 6, quarters 3, 16ths 1 in 10) */
+    assert(quarter>=105u&&quarter<=170u);                      /* (from 120 BPM: 16ths 45 %, eighth triplets 25, eighths 30) */
     assert(single<steps&&runs&&locks>=300u);
     assert(echo[0]>60u&&echo[1]>60u&&echo[2]>60u);
     for(uint32_t i=0;i<4;i++)assert(kinds[i]>300u);
     song.g[G_BPM]=100;quarter=0;
-    for(uint32_t g=0;g<200u;g++){trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();quarter+=trk[TRK_DRUM].p[P_SDIV]==0;}
-    assert(quarter==0u);                                         /* (below 120: 16ths, eighths now and then) */
-    puts("DR: 300 DrumBox beats: kick/snare styles, euclidean hats and prime percussion, slower steps from 120 BPM, GEN PARM locks, an echo or none");
+    for(uint32_t g=0;g<200u;g++){trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();quarter+=trk[TRK_DRUM].p[P_SDIV]==2;}
+    assert(quarter>=110u);                                       /* (below 120: mostly 16ths) */
+    puts("DR: 300 DrumBox beats: kick/snare styles, euclidean hats and prime percussion, 16ths / eighth triplets / eighths, GEN PARM locks, an echo or none");
 }
 /* (2026-12-16, the owner) HOME 2 on DR: K1 kick+snare rhythm, K2 hat+perc rhythm (on the bar), K3 kick+snare
  * sounds, K4 hat+perc sounds (at once). Right mutates, left back the same way, right again forward (redo) */
