@@ -121,14 +121,12 @@ static void st_idm_beat(stattic_pattern_t *p,uint32_t s,uint32_t cat,uint32_t ln
         break;
     }
 }
-/* (2026-12-16) the roles' keys (stattic_drum_catalog.h): kick F3; snares G3 A3; hats B3 C4 D4; percussion the rest */
-static const uint8_t ST_CAT_LANES[4][10]={{0},{2,4},{6,7,9},{1,3,5,8,10,11,12,13,14,15}},ST_CAT_NL[4]={1,2,3,10};
-static uint32_t st_idm_lane(uint32_t cat,uint32_t *r){return ST_CAT_LANES[cat&3u][snow_int(r,0,ST_CAT_NL[cat&3u]-1u)];}
 /* micro-drumming: a short burst of quiet ratchets */
 static void st_idm_burst(stattic_pattern_t *p,uint32_t bar,uint32_t len,uint32_t cat,uint32_t *r)
 {
+    static const uint8_t hat[3]={4,4,6},perc[8]={7,9,10,11,12,13,14,15};
     uint32_t n=snow_int(r,2,5),s=bar+snow_int(r,cat==1u?10u:3u,16u-n);
-    uint32_t ln=cat>=2u?st_idm_lane(cat,r):2u;                 /* (2026-12-16: the role's keys) */
+    uint32_t ln=cat==2u?hat[snow_int(r,0,2)]:cat==3u?perc[snow_int(r,0,7)]:2u;
     for(uint32_t i=0;i<n&&s+i<len;i++){
         uint32_t rat=cat==1u?(i*3u+n-1u)/n:snow_int(r,0,3);    /* (a snare fill grows to x4) */
         if(cat!=1u&&rat==0u&&snow_prob(r,50))rat=1;
@@ -150,6 +148,8 @@ static uint32_t stattic_mood_pick(uint32_t *r)
     uint32_t x=snow_int(r,0,99);
     return x<45u?ST_MOOD_SPARSE:x<80u?ST_MOOD_LIGHT:ST_MOOD_FULL;
 }
+static const uint8_t ST_CAT_LANES[4][8]={{0,1},{2,3,8},{4,6,4,6,5},{7,9,10,11,12,13,14,15}},ST_CAT_NL[4]={2,3,5,8};
+static uint32_t st_idm_lane(uint32_t cat,uint32_t *r){return ST_CAT_LANES[cat&3u][snow_int(r,0,ST_CAT_NL[cat&3u]-1u)];}
 static void st_idm_thin(stattic_pattern_t *p,uint32_t len,uint32_t cat,uint32_t mood,uint32_t *r)
 {
     uint32_t drop=mood==ST_MOOD_SPARSE?(cat<2u?35u:55u):mood==ST_MOOD_LIGHT?(cat<2u?15u:30u):0u;
@@ -188,7 +188,7 @@ static void st_idm_figure(stattic_pattern_t *p,uint32_t len,uint32_t cat,uint32_
 /* one category, base + feel + grids + bursts, onto p (its lanes cleared first) */
 static void stattic_dr_place(track_t *c,stattic_pattern_t *p,uint32_t cat,uint32_t seed,uint32_t feel,uint32_t *r)
 {
-    static const uint8_t lane[4]={0,2,6,11};
+    static const uint8_t lane[4]={0,2,4,13};
     uint32_t len=(uint32_t)clamp(c->p[P_SLEN],1,NSTEP),idm=(uint32_t)clamp(c->p[SN_G_COMPLEX],0,100);
     step_t phrase[NSTEP];
     for(uint32_t i=0;i<NSTEP;i++){st_idm_clear(p,i,cat);c->step[i].time=ST_REST;}
@@ -196,7 +196,7 @@ static void stattic_dr_place(track_t *c,stattic_pattern_t *p,uint32_t cat,uint32
     uint32_t dens=(uint32_t)c->p[SN_G_DENS];
     if(idm&&dens>0u&&dens<100u)st_idm_feel(phrase,len,cat,feel,idm,r);
     for(uint32_t i=0;i<NSTEP;i++)if(stattic_step_on(&phrase[i])){
-        uint32_t ln=lane[cat];if(cat==2u&&snow_prob(r,14))ln=9;
+        uint32_t ln=lane[cat];if(cat==2u&&snow_prob(r,14))ln=5;
         int alone=!st_idm_others(&p->drum[i],cat);
         dstep_set(&p->drum[i],ln,vel_lvl(phrase[i].vel),0);
         if(alone||!idm)p->micro[i]=stattic_phrase_micro[i];
@@ -244,7 +244,6 @@ static void st_idm_sign(const stattic_pattern_t *p,uint32_t cat,uint32_t len,uin
 }
 static uint32_t st_idm_pop(uint64_t x){uint32_t n=0;while(x){x&=x-1u;n++;}return n;}
 /* the category made anew, not too close to its last eight */
-static void stattic_dr_keys(stattic_pattern_t *p,uint32_t len,uint32_t cat,uint32_t *r);
 static void stattic_dr_make(track_t *c,stattic_pattern_t *p,uint32_t cat,uint32_t seed,uint32_t feel,uint32_t *r)
 {
     static dstep_t best[NSTEP] __attribute__((section(".pool"))),start[NSTEP] __attribute__((section(".pool")));
@@ -273,48 +272,4 @@ static void stattic_dr_make(track_t *c,stattic_pattern_t *p,uint32_t cat,uint32_
             dstep_set(&p->drum[s],l,dstep_lvl(&p->drum[s],l),1u);
     uint64_t h,rt;st_idm_sign(p,cat,len,&h,&rt);
     if(h){uint32_t k=st_idm_head[cat]++%ST_IDM_MEM;st_idm_seen[cat][k].hit=h;st_idm_seen[cat][k].rat=rt;}
-    stattic_dr_keys(p,len,cat,r);
-}
-/* (2026-12-16, the owner: one hat plays its keys in turn, at random but in the rhythm) the role's hits onto its keys.
- * Hat and percussion: a motif of 2-4 keys (hat B3 C4 B3 D4, ...) the bar's hits walk through, the same each bar,
- * now and then a bar with one key changed; the percussion's motif from all its keys, white and black. Snare: G3 on
- * the backbeat and the strong hits, A3 on the ghosts and the fills. Kick: F3; a soft double now and then the low
- * black key F#3, the second kick */
-static uint32_t st_lv_rank(uint32_t lv){static const uint8_t r[4]={2,0,1,3};return r[lv&3u];}
-static void st_dr_motif(uint8_t *m,uint32_t n,uint32_t cat,uint32_t *r)
-{
-    uint32_t nl=ST_CAT_NL[cat],first=snow_int(r,0,nl-1u);
-    m[0]=ST_CAT_LANES[cat][first];
-    for(uint32_t i=1;i<n;i++)m[i]=ST_CAT_LANES[cat][snow_int(r,0,nl-1u)];
-    if(n>1u&&m[1]==m[0])m[1]=ST_CAT_LANES[cat][(first+snow_int(r,1,nl-1u))%nl];   /* (two keys at least) */
-}
-static void stattic_dr_keys(stattic_pattern_t *p,uint32_t len,uint32_t cat,uint32_t *r)
-{
-    cat&=3u;
-    if(cat==0u||cat==3u)return;                        /* (2026-12-16, the owner: the rhythm as it was: kick, percussion as made) */
-    if(cat==1u){
-        for(uint32_t s=0;s<len;s++){
-            uint32_t best=4u,lv=0,rt=0;
-            for(uint32_t k=0;k<2u;k++){uint32_t l=ST_CAT_LANES[1][k];if(dstep_has(&p->drum[s],l)){uint32_t v=dstep_lvl(&p->drum[s],l);
-                if(best==4u||st_lv_rank(v)>st_lv_rank(lv)){best=l;lv=v;rt=dstep_rat(&p->drum[s],l);}}}
-            if(best==4u)continue;
-            dstep_clr(&p->drum[s],2);dstep_clr(&p->drum[s],4);
-            uint32_t i=s%16u,main=i==4u||i==12u||((lv==LV_NORM||lv==LV_HARD)&&!rt&&snow_prob(r,70));
-            dstep_set(&p->drum[s],main?2u:4u,lv,rt);
-        }
-        return;
-    }
-    uint8_t motif[4],var[4];uint32_t n=snow_int(r,2,4);
-    st_dr_motif(motif,n,cat,r);
-    for(uint32_t b=0;b<len;b+=16u){
-        memcpy(var,motif,sizeof var);
-        if(((b/16u)&1u)&&snow_prob(r,35))var[snow_int(r,0,n-1u)]=ST_CAT_LANES[cat][snow_int(r,0,ST_CAT_NL[cat]-1u)];
-        uint32_t j=0;
-        for(uint32_t s=b;s<b+16u&&s<len;s++){
-            uint32_t lv=0,rt=0,hit=0;
-            for(uint32_t k=0;k<ST_CAT_NL[cat];k++){uint32_t l=ST_CAT_LANES[cat][k];if(dstep_has(&p->drum[s],l)){uint32_t v=dstep_lvl(&p->drum[s],l);
-                if(!hit||st_lv_rank(v)>st_lv_rank(lv)){lv=v;rt=dstep_rat(&p->drum[s],l);}hit=1;dstep_clr(&p->drum[s],l);}}
-            if(hit)dstep_set(&p->drum[s],var[j++%n],lv,rt);
-        }
-    }
 }

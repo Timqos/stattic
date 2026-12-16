@@ -6,7 +6,9 @@ static int stattic_step_on(const step_t *s) { return s->time==ST_NOTE&&s->n; }
 #include "stattic_phrase.c"
 #include "stattic_random.c"
 #include "stattic_idm.c"
-#include "stattic_dr_mutate.c"
+static void stattic_dr_hist_clear(void);
+static uint8_t stattic_dr_mutating;
+static int8_t stattic_dr_turn;                          /* (the detents of the turn being prepared, HOME input) */
 
 typedef struct { stattic_snapshot_t value;uint32_t session;uint8_t track; } stattic_undo_t;
 /* Split fixed undo storage across the two native RAM regions. No allocation
@@ -506,6 +508,9 @@ static int16_t stattic_ch_trim(const int16_t *p)
     int32_t over=est8-70*8;
     return (int16_t)(over>0?-clamp((over+2)/4,0,20):0);
 }
+#include "stattic_dr_phrase.c"
+#include "stattic_dr_mutate.c"
+static uint32_t stattic_dr_snd_rng=0x9e3779b9u;
 static int stattic_prepare(uint32_t k,uint32_t knob)
 {
     if(k>=NTRK||knob>(k==TRK_DRUM?7u:3u))return 1;
@@ -520,32 +525,46 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
     if(knob==0u){
         uint32_t seed=snow_next_seed(snow_seed(&candidate));
         if(k==TRK_DRUM){
+            /* (2026-12-16, the owner's video) a phrase of the four drums (stattic_dr_phrase.c): its DIV and LENGTH
+             * (mostly quarters from 120 BPM), its echo, its locks below */
             memset(next.pattern.drum,0,sizeof next.pattern.drum);memset(next.pattern.micro,0,sizeof next.pattern.micro);
-            uint32_t feel=stattic_feel_pick((uint32_t)clamp(candidate.p[SN_G_COMPLEX],0,100),&seed);
-            st_idm_kit_mood=(uint8_t)stattic_mood_pick(&seed);      /* (one mood for the whole kit) */
-            for(uint32_t cat=0;cat<4;cat++)stattic_dr_make(&candidate,&next.pattern,cat,seed^((cat+1u)*977u),feel,&seed);
-            st_idm_kit_mood=0xFFu;
+            stattic_dr_tempo_grid(next.p,&seed);stattic_dr_echo(next.p,&seed);
+            const uint8_t dp[]={P_SDIV,P_SLEN,SN_SUB,SN_MIX};
+            for(uint32_t i=0;i<NELEM(dp);i++)mask[dp[i]/32u]|=1u<<(dp[i]%32u);
+            stattic_dr_phrase(&next.pattern,(uint32_t)clamp(next.p[P_SLEN],1,NSTEP),15u,(uint32_t)clamp(next.p[SN_G_DENS],0,100),(uint32_t)clamp(next.p[SN_G_COMPLEX],0,100),&seed);
         }else{
             snow_phrase(&candidate,role,seed,next.pattern.step);
             memcpy(next.pattern.micro,stattic_phrase_micro,sizeof next.pattern.micro);
         }
         for(uint32_t i=0;i<NLOCK;i++)next.pattern.lock[i].step=LOCK_FREE;
         if(k==1u||k==2u)stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);   /* (SY, CH: their sound changing every 3-4 steps) */
-        else if(k!=TRK_DRUM)stattic_parameter_locks(&trk[k],&next.pattern,next.p,role,&seed);   /* (2026-12-16: DR none, its keys vary) */
+        else if(k==TRK_DRUM)stattic_dr_locks(&trk[k],&next.pattern,next.p,15u,(uint32_t)clamp(next.p[P_SLEN],1,NSTEP),&seed);
+        else stattic_parameter_locks(&trk[k],&next.pattern,next.p,role,&seed);
         snow_seed_put(&candidate,seed);
         const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
         for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}
         what|=ST_CHANGE_PATTERN|ST_CHANGE_SOUND;
+    }else if(knob>=6u&&k==TRK_DRUM){
+        /* (2026-12-16, the owner) K3, K4 on DR: the sounds of kick and snare, of hat and percussion, at once (not on
+         * the bar): the live sounds, and the change waiting for its bar keeps them */
+        uint32_t x=stattic_dr_snd_rng^fm1_ms*2654435761u;
+        int did=stattic_dr_sounds(stattic_drum_dna,knob-6u,stattic_dr_turn?stattic_dr_turn:1,&x);
+        stattic_dr_snd_rng=x;
+        if(!did)return 1;
+        if(q->armed)memcpy(q->value.dna,stattic_drum_dna,sizeof q->value.dna);
+        stattic_revision++;stattic_ui_dirty=1;
+        return 0;
     }else if(knob>=4u&&k==TRK_DRUM){
-        /* (2026-12-16, the owner) HOME 2 on DR: K1 the low rhythm, K2 the top, K3 the white keys' sounds, K4 the
-         * black keys' (stattic_dr_mutate.c): right a small mutation (or forward again), left back */
+        /* (2026-12-16, the owner) K1, K2 on DR: the rhythm of kick and snare, of hat and percussion, its locks
+         * (stattic_dr_mutate.c): right a small mutation (or forward again; spun fast: anew), left back; on the bar */
         uint32_t seed=snow_next_seed(snow_seed(&candidate)),len=(uint32_t)clamp(candidate.p[P_SLEN],1,NSTEP);
-        uint32_t did=stattic_dr_mutate(&next,knob-4u,stattic_dr_turn?stattic_dr_turn:1,len,&seed);
+        uint32_t did=stattic_dr_mutate(&next,&trk[k],knob-4u,stattic_dr_turn?stattic_dr_turn:1,len,&seed);
         if(!did)return 1;                                       /* (the history's start: nothing to do) */
         snow_seed_put(&candidate,seed);
-        const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
-        for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}
-        what|=did|ST_CHANGE_SOUND;
+        const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D,SN_SUB,SN_MIX};
+        for(uint32_t i=0;i<4u;i++)next.p[ids[i]]=candidate.p[ids[i]];
+        for(uint32_t i=0;i<NELEM(ids);i++)mask[ids[i]/32u]|=1u<<(ids[i]%32u);
+        what|=did;
         stattic_dr_mutating=1;
     }else if(knob==3u&&k==0u){
         uint32_t seed=snow_next_seed(snow_seed(&candidate));
@@ -555,7 +574,7 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}
         what|=ST_CHANGE_PATTERN|ST_CHANGE_SOUND;              /* (SOUND: only the seeds, the mask) */
     }else if(knob==1u&&k==TRK_DRUM){
-        uint32_t seed=snow_next_seed(snow_seed(&candidate));stattic_drum_random(next.dna,0xFFFFu,&seed);   /* (every sound new) */
+        uint32_t seed=snow_next_seed(snow_seed(&candidate));stattic_drum_random(next.dna,15u,&seed);   /* (every sound new) */
         snow_seed_put(&candidate,seed);
         const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
         for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}

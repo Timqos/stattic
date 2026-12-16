@@ -414,7 +414,7 @@ UI_SMALL static int proj_import(project_t *q, const void *b, int n)
                 q->size = sizeof *q;
                 for (uint32_t l = 0; l < 16u; l++) {
                     uint32_t r = 0x9e3779b9u ^ (uint32_t)o->shots[l] * 2654435761u ^ (l + 1u) * 0x85ebca77u;
-                    q->dna[l] = stattic_dna_new(l, &r);
+                    q->dna[l] = l < 4u ? stattic_dna_new(l, &r) : 0u;   /* (the four drums) */
                 }
                 memset(q->shots, 0, sizeof q->shots);
                 q->sum = proj_sum(q);

@@ -1,25 +1,29 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* (2026-12-16, the owner) HOME 2 on DR: four knobs that mutate. K1 the low rhythm (kick, snare), K2 the top one
- * (hats, percussion), K3 the white keys' sounds, K4 the black keys'. A detent to the right: a small mutation (one or
- * two hits added, taken out, moved or onto another key; one or two sounds a step different); spun fast the steps
- * add up, to something new. To the left: back through that knob's own history, a detent at a time, and right again
- * the same way forward (redo) before new mutations. As every change, on the next bar. Each knob keeps its history
- * as the cells it changed (old and new); any other change of DR (a new pattern, new sounds, a pattern slot, undo,
- * a load) starts the histories anew */
-#define ST_MUT_ROPS 128u
+/* (2026-12-16, the owner) HOME 2 on DR: four knobs that mutate. K1 the rhythm of kick and snare, K2 of hat and
+ * percussion: a detent a small change (a hit added, taken out, moved, made the other drum of the pair, put on
+ * another lane of its drum, louder or softer; now and then a parameter lock of those drums' steps added, changed
+ * or taken away), on the next bar, as every rhythm change; spun fast (three detents at once and more) both drums
+ * of the knob written anew as a phrase (stattic_dr_phrase.c), K2 with a new echo. K3 the sounds of kick and
+ * snare, K4 of hat and percussion: a detent both a little other, at once (not on the bar). To the left each knob
+ * goes back through its own history a detent at a time, and right again the same way forward (redo) before it
+ * mutates anew. Any other change of DR (a new pattern, new sounds, a pattern slot, undo, a load) starts the
+ * histories anew.
+ * The rhythm knobs' history: groups framed [0xE0000000|n] ops [0xF0000000|n] (n: the ops' words). An op: a cell
+ * (step | lane << 6 | old << 10 | new << 15, a cell: on | level << 1 | ratchet << 3), or three words: 0x00200000 |
+ * slot, the lock before, after (plock_t as a word); or 0x00400000 | id, the parameter before, after */
+#define ST_MUT_ROPS 384u
 #define ST_MUT_SOPS 40u
-typedef struct { uint32_t op[ST_MUT_ROPS]; uint16_t n,at; } st_mut_rhythm_t;     /* step | lane << 6 | old << 10 | new << 15 | first << 20 */
-typedef struct { uint32_t old[ST_MUT_SOPS],nw[ST_MUT_SOPS]; uint8_t lane[ST_MUT_SOPS]; uint16_t n,at; } st_mut_sound_t;   /* lane | first << 7 */
+typedef struct { uint32_t op[ST_MUT_ROPS]; uint16_t n,at; } st_mut_rhythm_t;
+typedef struct { uint32_t old[ST_MUT_SOPS],nw[ST_MUT_SOPS]; uint8_t lane[ST_MUT_SOPS]; uint16_t n,at; } st_mut_sound_t;   /* lane: the drum | first << 7 */
 static st_mut_rhythm_t st_mut_r[2] __attribute__((section(".pool")));
 static st_mut_sound_t st_mut_s[2] __attribute__((section(".pool")));
-static uint8_t stattic_dr_mutating;
-static int8_t stattic_dr_turn;                          /* (the detents of the turn being prepared, HOME input) */
+static uint32_t st_mut_buf[96] __attribute__((section(".pool")));
+static uint32_t st_mut_nbuf;
 static void stattic_dr_hist_clear(void)
 {
     st_mut_r[0].n=st_mut_r[0].at=st_mut_r[1].n=st_mut_r[1].at=0;
     st_mut_s[0].n=st_mut_s[0].at=st_mut_s[1].n=st_mut_s[1].at=0;
 }
-/* a cell: on | level << 1 | ratchet << 3 */
 static uint32_t st_cell(const dstep_t *d,uint32_t l)
 {
     return dstep_has(d,l)?1u|dstep_lvl(d,l)<<1|dstep_rat(d,l)<<3:0u;
@@ -28,165 +32,228 @@ static void st_cell_put(dstep_t *d,uint32_t l,uint32_t c)
 {
     if(c&1u)dstep_set(d,l,(c>>1)&3u,(c>>3)&3u);else dstep_clr(d,l);
 }
-/* (the firmware has no memmove: down by k, front to back) */
-static void st_mut_drop(void *a,uint32_t k,uint32_t n,uint32_t size)
+static uint32_t st_lock_word(plock_t k){return (uint32_t)k.step|(uint32_t)k.param<<8|(uint32_t)(uint16_t)k.val<<16;}
+static plock_t st_word_lock(uint32_t w){return (plock_t){(uint8_t)w,(uint8_t)(w>>8),(int16_t)(uint16_t)(w>>16)};}
+static uint32_t st_op_words(uint32_t w){return w&0x00600000u?3u:1u;}
+/* one op onto x, forward (new) or back (old) */
+static void st_op_apply(stattic_snapshot_t *x,const uint32_t *o,int fwd)
 {
-    uint8_t *b=(uint8_t *)a;
-    for(uint32_t i=0;i<(n-k)*size;i++)b[i]=b[i+k*size];
+    if(o[0]&0x00200000u){x->pattern.lock[o[0]&31u]=st_word_lock(fwd?o[2]:o[1]);return;}
+    if(o[0]&0x00400000u){x->p[o[0]&0xFFFFu]=(int16_t)(fwd?o[2]:o[1]);return;}
+    st_cell_put(&x->pattern.drum[o[0]&63u],(o[0]>>6)&15u,fwd?(o[0]>>15)&31u:(o[0]>>10)&31u);
 }
-/* the ring: room for m more ops, the oldest whole groups dropped */
-static void st_mut_r_room(st_mut_rhythm_t *h,uint32_t m)
+/* the group's ops (words a .. a+n) onto x: forward in order, back in reverse */
+static void st_group_apply(stattic_snapshot_t *x,const uint32_t *a,uint32_t n,int fwd)
 {
-    while(h->n+m>ST_MUT_ROPS&&h->n){
-        uint32_t k=1;while(k<h->n&&!((h->op[k]>>20)&1u))k++;
-        st_mut_drop(h->op,k,h->n,4u);h->n=(uint16_t)(h->n-k);h->at=(uint16_t)(h->at>k?h->at-k:0u);
-    }
+    uint16_t at[96];uint32_t k=0;
+    for(uint32_t i=0;i<n&&k<96u;i+=st_op_words(a[i]))at[k++]=(uint16_t)i;
+    if(fwd)for(uint32_t i=0;i<k;i++)st_op_apply(x,a+at[i],1);
+    else while(k)st_op_apply(x,a+at[--k],0);
 }
-static void st_mut_s_room(st_mut_sound_t *h,uint32_t m)
+/* the ops gathered (st_mut_buf) as a new group at the history's end; the oldest groups make room */
+static void st_mut_commit(st_mut_rhythm_t *h)
 {
-    while(h->n+m>ST_MUT_SOPS&&h->n){
-        uint32_t k=1;while(k<h->n&&!(h->lane[k]&0x80u))k++;
-        st_mut_drop(h->old,k,h->n,4u);st_mut_drop(h->nw,k,h->n,4u);st_mut_drop(h->lane,k,h->n,1u);
+    uint32_t n=st_mut_nbuf;
+    if(!n)return;
+    if(n+2u>ST_MUT_ROPS){h->n=h->at=0;return;}
+    while(h->n+n+2u>ST_MUT_ROPS){
+        uint32_t k=(h->op[0]&0xFFFFu)+2u;
+        for(uint32_t i=0;i+k<h->n;i++)h->op[i]=h->op[i+k];
         h->n=(uint16_t)(h->n-k);h->at=(uint16_t)(h->at>k?h->at-k:0u);
     }
+    h->op[h->n++]=0xE0000000u|n;
+    for(uint32_t i=0;i<n;i++)h->op[h->n++]=st_mut_buf[i];
+    h->op[h->n++]=0xF0000000u|n;
+    h->at=h->n;
 }
-/* one rhythm op into the group being made (cells changed on p, the ring told) */
-static uint32_t st_mut_buf[16],st_mut_nbuf;
-static void st_mut_set(stattic_pattern_t *p,uint32_t s,uint32_t l,uint32_t c)
+static void st_mut_cell(stattic_pattern_t *p,uint32_t s,uint32_t l,uint32_t c)
 {
     uint32_t o=st_cell(&p->drum[s],l);
-    if(o==c||st_mut_nbuf>=16u)return;
+    if(o==c||st_mut_nbuf+1u>NELEM(st_mut_buf))return;
     st_cell_put(&p->drum[s],l,c);
     st_mut_buf[st_mut_nbuf++]=s|l<<6|o<<10|c<<15;
 }
-static uint32_t st_role_count(const stattic_pattern_t *p,uint32_t len,uint32_t cat)
+static void st_mut_lock(stattic_pattern_t *p,uint32_t slot,plock_t nw)
 {
-    uint32_t n=0;
-    for(uint32_t s=0;s<len;s++)for(uint32_t k=0;k<ST_CAT_NL[cat];k++)if(dstep_has(&p->drum[s],ST_CAT_LANES[cat][k]))n++;
-    return n;
+    plock_t o=p->lock[slot];
+    if(st_lock_word(o)==st_lock_word(nw)||st_mut_nbuf+3u>NELEM(st_mut_buf))return;
+    p->lock[slot]=nw;
+    st_mut_buf[st_mut_nbuf++]=0x00200000u|slot;st_mut_buf[st_mut_nbuf++]=st_lock_word(o);st_mut_buf[st_mut_nbuf++]=st_lock_word(nw);
 }
-static int st_role_lane_at(const stattic_pattern_t *p,uint32_t s,uint32_t cat)   /* the role's key hit at s, -1 none */
+static void st_mut_param(int16_t *pp,uint32_t id,int16_t v)
 {
-    for(uint32_t k=0;k<ST_CAT_NL[cat];k++)if(dstep_has(&p->drum[s],ST_CAT_LANES[cat][k]))return ST_CAT_LANES[cat][k];
+    if(pp[id]==v||st_mut_nbuf+3u>NELEM(st_mut_buf))return;
+    st_mut_buf[st_mut_nbuf++]=0x00400000u|id;st_mut_buf[st_mut_nbuf++]=(uint32_t)(uint16_t)pp[id];st_mut_buf[st_mut_nbuf++]=(uint32_t)(uint16_t)v;
+    pp[id]=v;
+}
+static int st_lane_of(const stattic_pattern_t *p,uint32_t s,uint32_t cat)     /* the drum's lane hit at s, -1 none */
+{
+    for(uint32_t l=0;l<16u;l++)if(ST_LANE_CATEGORY[l]==cat&&dstep_has(&p->drum[s],l))return (int)l;
     return -1;
 }
-/* a key for a new hit of the role at s: the key the bar's hits nearby use (the motif), else one of the role's */
-static uint32_t st_mut_key(const stattic_pattern_t *p,uint32_t len,uint32_t s,uint32_t cat,uint32_t *r)
+static uint32_t st_other_lane(uint32_t cat,uint32_t not,uint32_t *r)
 {
-    if(cat==0u)return 0u;
-    if(cat==1u)return snow_prob(r,75)?4u:2u;
-    if(snow_prob(r,65))for(uint32_t d=1;d<8u;d++){
-        int32_t a=(int32_t)s-(int32_t)d,b=(int32_t)(s+d);int l;
-        if(a>=0&&(l=st_role_lane_at(p,(uint32_t)a,cat))>=0)return (uint32_t)l;
-        if(b<(int32_t)len&&(l=st_role_lane_at(p,(uint32_t)b,cat))>=0)return (uint32_t)l;
-    }
-    return ST_CAT_LANES[cat][snow_int(r,0,ST_CAT_NL[cat]-1u)];
+    uint8_t l[16];uint32_t n=0;
+    for(uint32_t i=0;i<16u;i++)if(ST_LANE_CATEGORY[i]==cat&&i!=not)l[n++]=(uint8_t)i;
+    return n?l[snow_int(r,0,n-1u)]:not;
 }
-/* one small mutation of role cat: a hit added, taken out, moved, onto another key, or its level */
-static void st_mut_role(stattic_pattern_t *p,uint32_t len,uint32_t cat,uint32_t *r)
+static uint32_t st_lane_for(const stattic_pattern_t *p,uint32_t len,uint32_t s,uint32_t cat)   /* a lane the drum uses nearby */
 {
-    static const uint8_t lo[4]={3,2,4,1},hi[4]={12,10,28,14};   /* (hits a two bars: the bounds) */
-    uint32_t bars=(len+15u)/16u,n=st_role_count(p,len,cat),min=lo[cat]*bars/2u,max=hi[cat]*bars/2u;
+    for(uint32_t d=1;d<len;d++){
+        int l;
+        if(s>=d&&(l=st_lane_of(p,s-d,cat))>=0)return (uint32_t)l;
+        if(s+d<len&&(l=st_lane_of(p,s+d,cat))>=0)return (uint32_t)l;
+    }
+    static const uint8_t base[4]={0,2,4,13};
+    return base[cat&3u];
+}
+/* one small change of the pair c0, c0+1 (kick and snare, or hat and percussion) */
+static void st_mut_pair(stattic_snapshot_t *x,const track_t *t,uint32_t len,uint32_t c0,uint32_t *r)
+{
+    stattic_pattern_t *p=&x->pattern;
+    uint32_t cat=c0+(uint32_t)snow_prob(r,50),other=c0+c0+1u-cat,kind=snow_int(r,0,99);
     uint8_t hits[NSTEP];uint32_t nh=0;
-    for(uint32_t s=0;s<len;s++)if(st_role_lane_at(p,s,cat)>=0)hits[nh++]=(uint8_t)s;
-    uint32_t kind=snow_int(r,0,99);                     /* add 30, remove 25, move 25, key 15, level 5 */
-    if(n>=max&&kind<30u)kind=30u+snow_int(r,0,49);      /* (full: no more) */
-    if((n<=min||!nh)&&kind>=30u&&kind<55u)kind=snow_int(r,0,29);   /* (sparse: no fewer) */
-    if(!nh)kind=0;
-    if(kind<30u){                                       /* add */
-        for(uint32_t t=0;t<12u;t++){
-            uint32_t s=snow_int(r,0,len-1u),i=s%16u;
-            if(cat==0u&&(i&1u)&&snow_prob(r,70))continue;   /* (the kick: mostly on the eighths) */
-            if(cat==1u&&(i==4u||i==12u))continue;
-            if(st_role_lane_at(p,s,cat)>=0)continue;
-            uint32_t lv=cat==0u?(snow_prob(r,60)?LV_NORM:LV_SOFT):cat==1u?(snow_prob(r,70)?LV_GHOST:LV_SOFT):
-                        snow_prob(r,50)?LV_SOFT:snow_prob(r,50)?LV_NORM:LV_GHOST;
-            st_mut_set(p,s,st_mut_key(p,len,s,cat,r),1u|lv<<1);return;
+    for(uint32_t s=0;s<len;s++)if(st_lane_of(p,s,cat)>=0)hits[nh++]=(uint8_t)s;
+    if(kind>=82u){                                              /* a parameter lock of the pair's steps */
+        uint32_t which=3u<<c0,slot=NLOCK;
+        if(kind<92u){                                           /* (added) */
+            for(uint32_t tr=0;tr<12u;tr++){
+                uint32_t s=snow_int(r,0,len-1u),c=stattic_dr_cats(&p->drum[s])&which,taken=0;
+                if(!c)continue;
+                for(uint32_t i=0;i<NLOCK;i++)taken|=p->lock[i].step==s;
+                if(taken)continue;
+                for(slot=0;slot<NLOCK&&p->lock[slot].step!=LOCK_FREE;slot++);
+                if(slot<NLOCK){uint32_t cc=c&(1u<<cat)?cat:other;st_mut_lock(p,slot,stattic_dr_lock_make(t,x->p,s,cc,r));}
+                return;
+            }
+            return;
+        }
+        uint8_t mine[NLOCK];uint32_t nm=0;
+        for(uint32_t i=0;i<NLOCK;i++)if(p->lock[i].step<len&&stattic_dr_cats(&p->drum[p->lock[i].step])&which)mine[nm++]=(uint8_t)i;
+        if(!nm)return;
+        slot=mine[snow_int(r,0,nm-1u)];
+        if(kind<97u){uint32_t cc=stattic_dr_cats(&p->drum[p->lock[slot].step])&(1u<<cat)?cat:other;st_mut_lock(p,slot,stattic_dr_lock_make(t,x->p,p->lock[slot].step,cc,r));}   /* (changed) */
+        else{plock_t f=p->lock[slot];f.step=LOCK_FREE;st_mut_lock(p,slot,f);}   /* (taken away) */
+        return;
+    }
+    if(kind<30u||!nh){                                          /* add: mostly where no drum plays */
+        for(uint32_t tr=0;tr<16u;tr++){
+            uint32_t s=snow_int(r,0,len-1u);
+            if(st_lane_of(p,s,cat)>=0)continue;
+            if(dstep_mask(&p->drum[s])&&snow_prob(r,80))continue;
+            uint32_t lv=snow_prob(r,55)?LV_NORM:snow_prob(r,60)?LV_SOFT:LV_GHOST;
+            st_mut_cell(p,s,st_lane_for(p,len,s,cat),1u|lv<<1);return;
         }
         return;
     }
-    uint32_t s=hits[snow_int(r,0,nh-1u)],i=s%16u,l=(uint32_t)st_role_lane_at(p,s,cat),c=st_cell(&p->drum[s],l);
-    int keep=(cat==0u&&i==0u)||(cat==1u&&l==2u&&(i==4u||i==12u));   /* (the downbeat's kick, the backbeat) */
-    if(kind<55u){if(!keep)st_mut_set(p,s,l,0);return;}  /* remove */
-    if(kind<80u){                                       /* move: a step or two, in its bar */
-        if(keep)return;
-        int32_t d=snow_prob(r,50)?1:2;if(snow_prob(r,50))d=-d;
-        int32_t t=(int32_t)s+d;
-        if(t<0||t>=(int32_t)len||(uint32_t)t/16u!=s/16u||st_role_lane_at(p,(uint32_t)t,cat)>=0)return;
-        if(cat==1u&&((uint32_t)t%16u==4u||(uint32_t)t%16u==12u))return;
-        st_mut_set(p,s,l,0);st_mut_set(p,(uint32_t)t,l,cat==0u?c&~(3u<<3):c);return;
+    uint32_t s=hits[snow_int(r,0,nh-1u)],l=(uint32_t)st_lane_of(p,s,cat),c=st_cell(&p->drum[s],l);
+    if(kind<50u){if(!(cat==0u&&s==0u))st_mut_cell(p,s,l,0);return;}   /* remove (the first kick stays) */
+    if(kind<64u){                                               /* move a step or two */
+        if(cat==0u&&s==0u)return;
+        int32_t d=snow_prob(r,60)?1:2;if(snow_prob(r,50))d=-d;
+        int32_t to=(int32_t)s+d;
+        if(to<0||to>=(int32_t)len||st_lane_of(p,(uint32_t)to,cat)>=0)return;
+        st_mut_cell(p,s,l,0);st_mut_cell(p,(uint32_t)to,l,c&~(3u<<3));return;
     }
-    if(kind<95u){                                       /* another key */
-        if(ST_CAT_NL[cat]<2u||keep)return;
-        uint32_t nl;do nl=ST_CAT_LANES[cat][snow_int(r,0,ST_CAT_NL[cat]-1u)];while(nl==l);
-        st_mut_set(p,s,l,0);st_mut_set(p,s,nl,c);return;
+    if(kind<74u){                                               /* the other drum of the pair */
+        if(cat==0u&&s==0u)return;
+        st_mut_cell(p,s,l,0);st_mut_cell(p,s,st_lane_for(p,len,s,other),c&~(3u<<3));return;
     }
-    {                                                   /* its level */
-        static const uint8_t next[4]={LV_SOFT,LV_SOFT,LV_NORM,LV_NORM};
-        uint32_t lv=(c>>1)&3u,nv=snow_prob(r,50)?next[lv]:lv==LV_NORM?LV_SOFT:LV_GHOST;
-        st_mut_set(p,s,l,(c&~(3u<<1))|nv<<1);
+    if(kind<79u){uint32_t nl=st_other_lane(cat,l,r);if(nl!=l){st_mut_cell(p,s,l,0);st_mut_cell(p,s,nl,c);}return;}   /* another lane */
+    {                                                           /* its level */
+        static const uint8_t up[4]={LV_HARD,LV_SOFT,LV_NORM,LV_NORM};
+        uint32_t lv=(c>>1)&3u,nv=snow_prob(r,50)?up[lv]:lv==LV_NORM?LV_SOFT:LV_GHOST;
+        st_mut_cell(p,s,l,(c&~(3u<<1))|nv<<1);
     }
 }
-static void st_mut_r_apply(stattic_pattern_t *p,uint32_t op,int fwd)
+static uint32_t stattic_dr_hist_pos(uint32_t knob)          /* (the knob's place in its history: the steps behind it) */
 {
-    st_cell_put(&p->drum[op&63u],(op>>6)&15u,fwd?(op>>15)&31u:(op>>10)&31u);
+    uint32_t n=0;
+    if(knob<2u){const st_mut_rhythm_t *h=&st_mut_r[knob];for(uint32_t i=0;i<h->at;n++)i+=(h->op[i]&0xFFFFu)+2u;}
+    else{const st_mut_sound_t *h=&st_mut_s[(knob-2u)&1u];for(uint32_t i=0;i<h->at;i++)n+=(h->lane[i]>>7)&1u;}
+    return n;
 }
-/* knob 0 low rhythm, 1 top, 2 white sounds, 3 black; turn: detents (- back); 0: nothing to do */
-static uint32_t stattic_dr_mutate(stattic_snapshot_t *x,uint32_t knob,int32_t turn,uint32_t len,uint32_t *r)
+/* K1, K2: turn detents (- back); returns ST_CHANGE_PATTERN | ST_CHANGE_SOUND when x changed */
+static uint32_t stattic_dr_mutate(stattic_snapshot_t *x,const track_t *t,uint32_t knob,int32_t turn,uint32_t len,uint32_t *r)
 {
-    uint32_t what=0,steps=(uint32_t)(turn<0?-turn:turn),strong=steps>=3u?1u:0u;
+    st_mut_rhythm_t *h=&st_mut_r[knob&1u];
+    uint32_t what=0,steps=(uint32_t)(turn<0?-turn:turn),c0=knob?2u:0u;
     if(!len)len=1;
-    if(knob<2u){
-        st_mut_rhythm_t *h=&st_mut_r[knob];
-        for(uint32_t k=0;k<steps;k++){
-            if(turn<0){                                 /* back: the last group undone */
-                if(!h->at)break;
-                do{h->at--;st_mut_r_apply(&x->pattern,h->op[h->at],0);}while(h->at&&!((h->op[h->at]>>20)&1u));
-                what=ST_CHANGE_PATTERN;continue;
-            }
-            if(h->at<h->n){                             /* forward again: the next group redone */
-                do{st_mut_r_apply(&x->pattern,h->op[h->at],1);h->at++;}while(h->at<h->n&&!((h->op[h->at]>>20)&1u));
-                what=ST_CHANGE_PATTERN;continue;
-            }
-            st_mut_nbuf=0;
-            uint32_t ops=snow_int(r,1,2)+strong;
-            for(uint32_t j=0;j<24u&&st_mut_nbuf<ops*2u;j++){
-                uint32_t before=st_mut_nbuf,cat=knob==0u?(snow_prob(r,45)?0u:1u):(snow_prob(r,55)?2u:3u);
-                st_mut_role(&x->pattern,len,cat,r);
-                if(st_mut_nbuf>before&&st_mut_nbuf>=ops)break;
-            }
-            if(!st_mut_nbuf)continue;
-            st_mut_r_room(h,st_mut_nbuf);
-            for(uint32_t j=0;j<st_mut_nbuf;j++)h->op[h->n++]=st_mut_buf[j]|(j?0u:1u<<20);
-            h->at=h->n;what=ST_CHANGE_PATTERN;
+    if(turn>=3&&h->at==h->n){                                   /* spun fast: both drums written anew */
+        static stattic_pattern_t before __attribute__((section(".pool")));
+        before=x->pattern;
+        int16_t sub=x->p[SN_SUB],mix=x->p[SN_MIX];
+        stattic_dr_phrase(&x->pattern,len,3u<<c0,(uint32_t)clamp(x->p[SN_G_DENS],0,100),(uint32_t)clamp(x->p[SN_G_COMPLEX],0,100),r);
+        stattic_dr_locks(t,&x->pattern,x->p,3u<<c0,len,r);
+        if(knob)stattic_dr_echo(x->p,r);
+        st_mut_nbuf=0;
+        int full=0;
+        for(uint32_t s=0;s<NSTEP&&!full;s++)for(uint32_t l=0;l<16u;l++){
+            uint32_t o=st_cell(&before.drum[s],l),c=st_cell(&x->pattern.drum[s],l);
+            if(o==c)continue;
+            if(st_mut_nbuf+1u>NELEM(st_mut_buf)){full=1;break;}
+            st_mut_buf[st_mut_nbuf++]=s|l<<6|o<<10|c<<15;
         }
-        return what;
+        for(uint32_t i=0;i<NLOCK&&!full;i++)if(st_lock_word(before.lock[i])!=st_lock_word(x->pattern.lock[i])){
+            if(st_mut_nbuf+3u>NELEM(st_mut_buf)){full=1;break;}
+            st_mut_buf[st_mut_nbuf++]=0x00200000u|i;st_mut_buf[st_mut_nbuf++]=st_lock_word(before.lock[i]);st_mut_buf[st_mut_nbuf++]=st_lock_word(x->pattern.lock[i]);
+        }
+        if(knob&&!full){int16_t ns=x->p[SN_SUB],nm=x->p[SN_MIX];x->p[SN_SUB]=sub;x->p[SN_MIX]=mix;st_mut_param(x->p,SN_SUB,ns);st_mut_param(x->p,SN_MIX,nm);}
+        if(full){st_mut_nbuf=0;h->n=h->at=0;}                  /* (too much to keep: the history anew from here) */
+        else st_mut_commit(h);
+        return ST_CHANGE_PATTERN|ST_CHANGE_SOUND;
     }
-    st_mut_sound_t *h=&st_mut_s[knob-2u];
-    uint32_t set=knob==2u?ST_WHITE_LANES:ST_BLACK_LANES;
+    for(uint32_t k=0;k<steps;k++){
+        if(turn<0){                                             /* back: the last group undone */
+            if(!h->at)break;
+            uint32_t n=h->op[h->at-1u]&0xFFFFu;
+            st_group_apply(x,h->op+h->at-1u-n,n,0);h->at=(uint16_t)(h->at-n-2u);
+            what=ST_CHANGE_PATTERN|ST_CHANGE_SOUND;continue;
+        }
+        if(h->at<h->n){                                         /* forward again: the next group redone */
+            uint32_t n=h->op[h->at]&0xFFFFu;
+            st_group_apply(x,h->op+h->at+1u,n,1);h->at=(uint16_t)(h->at+n+2u);
+            what=ST_CHANGE_PATTERN|ST_CHANGE_SOUND;continue;
+        }
+        st_mut_nbuf=0;
+        uint32_t ops=snow_int(r,1,2);
+        for(uint32_t j=0;j<24u&&st_mut_nbuf<ops;j++)st_mut_pair(x,t,len,c0,r);
+        if(!st_mut_nbuf)continue;
+        st_mut_commit(h);what=ST_CHANGE_PATTERN|ST_CHANGE_SOUND;
+    }
+    return what;
+}
+/* K3, K4: the sounds of the pair (kick and snare, hat and percussion), on dna (the live one: at once) */
+static int stattic_dr_sounds(uint32_t *dna,uint32_t knob,int32_t turn,uint32_t *r)
+{
+    st_mut_sound_t *h=&st_mut_s[knob&1u];
+    uint32_t steps=(uint32_t)(turn<0?-turn:turn),c0=knob?2u:0u,strong=steps>=3u?1u:0u;int did=0;
     for(uint32_t k=0;k<steps;k++){
         if(turn<0){
             if(!h->at)break;
-            do{h->at--;x->dna[h->lane[h->at]&15u]=h->old[h->at];}while(h->at&&!(h->lane[h->at]&0x80u));
-            what=ST_CHANGE_SHOTS;continue;
+            do{h->at--;dna[h->lane[h->at]&3u]=h->old[h->at];}while(h->at&&!(h->lane[h->at]&0x80u));
+            did=1;continue;
         }
         if(h->at<h->n){
-            do{x->dna[h->lane[h->at]&15u]=h->nw[h->at];h->at++;}while(h->at<h->n&&!(h->lane[h->at]&0x80u));
-            what=ST_CHANGE_SHOTS;continue;
+            do{dna[h->lane[h->at]&3u]=h->nw[h->at];h->at++;}while(h->at<h->n&&!(h->lane[h->at]&0x80u));
+            did=1;continue;
         }
-        uint32_t lanes=snow_prob(r,30)?2u:1u,done=0,used=0;
-        st_mut_s_room(h,lanes);
-        for(uint32_t j=0;j<lanes;j++){
-            uint32_t l;do l=snow_int(r,0,15);while(!((set>>l)&1u)||((used>>l)&1u));used|=1u<<l;
-            uint32_t o=x->dna[l],g=o;
-            for(uint32_t t=0;t<8u;t++){                 /* (two steps may cancel; never a silent or blaring one) */
-                uint32_t m=stattic_dna_mutate(o,2u+strong,r);int32_t lv=m==o?0:stattic_dna_level(l,m);
-                if(m!=o&&lv>=-24&&lv<=18){g=m;break;}
+        while(h->n+2u>ST_MUT_SOPS&&h->n){                         /* (room: the oldest groups out) */
+            uint32_t m=1;while(m<h->n&&!(h->lane[m]&0x80u))m++;
+            for(uint32_t i=0;i+m<h->n;i++){h->old[i]=h->old[i+m];h->nw[i]=h->nw[i+m];h->lane[i]=h->lane[i+m];}
+            h->n=(uint16_t)(h->n-m);h->at=(uint16_t)(h->at>m?h->at-m:0u);
+        }
+        uint32_t done=0;
+        for(uint32_t c=c0;c<c0+2u;c++){
+            uint32_t o=dna[c],g=o;
+            for(uint32_t tr=0;tr<8u;tr++){                      /* (two steps may cancel; never a silent or blaring one) */
+                uint32_t m=stattic_dna_mutate(o,2u+strong,r);
+                if(m!=o&&stattic_dna_ok(c,m)){g=m;break;}
             }
             if(g==o)continue;
-            x->dna[l]=g;h->old[h->n]=o;h->nw[h->n]=g;h->lane[h->n]=(uint8_t)(l|(done?0u:0x80u));h->n++;done++;
+            dna[c]=g;h->old[h->n]=o;h->nw[h->n]=g;h->lane[h->n]=(uint8_t)(c|(done?0u:0x80u));h->n++;done++;
         }
-        if(done){h->at=h->n;what=ST_CHANGE_SHOTS;}
+        if(done){h->at=h->n;did=1;}
     }
-    return what;
+    return did;
 }

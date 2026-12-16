@@ -25,9 +25,17 @@ static uint32_t st_gf_put(uint32_t g,uint32_t f,uint32_t v)
  * BEND and LENGTH (-64 .. 63) */
 static const uint8_t DB_MUL[8]={1,3,5,7,2,9,11,13},DB_SH[8]={1,1,2,2,3,4,6,8},DB_DROP[8]={0,0,0,1,2,3,4,5};
 static const int16_t DB_LP[4]={32767,22000,14000,8000},DB_HP[4]={1500,3000,5500,9000};
+/* (2026-12-16, the owner: four instruments again) each lane plays its instrument's sound moved: semitones, and
+ * DECAY_K steps (kick 2 lower; clap higher, shorter; the open hat long, the pedal short; the toms, crash, ride,
+ * shaker, conga, cowbell: the percussion pitched about) */
+static const int8_t ST_LANE_SEMI[16]={0,-3,0,3,0,0,0,7,-3,-5,2,12,9,14,4,11},ST_LANE_DEC[16]={0,4,0,-2,0,18,-6,-6,-3,4,0,10,6,-6,0,-2};
+static const uint8_t ST_DR_REP[4]={0,2,6,11};             /* (the lane each instrument's sound is made on) */
+static const uint8_t ST_DR_MEAS[4]={0,2,4,14};            /* (a lane of each, little moved: its loudness checked there) */
 static void stattic_bits_make(dbits_t *s,uint32_t lane,uint32_t g,uint32_t vel,int32_t tune16,int32_t bendm,int32_t lenm)
 {
     uint32_t role=ST_LANE_CATEGORY[lane&15u]&3u;
+    int32_t semi=ST_LANE_SEMI[lane&15u];
+    lenm+=ST_LANE_DEC[lane&15u]*3;lane=ST_DR_REP[role];
     uint32_t A=st_gf(g,GF_BODY),P=st_gf(g,GF_PITCH),D=st_gf(g,GF_DECAY),B=st_gf(g,GF_BEND),T=st_gf(g,GF_BTIME),
              N=st_gf(g,GF_NOISE),F=st_gf(g,GF_FILTER),C=st_gf(g,GF_CRUSH),S=st_gf(g,GF_STUT),G=st_gf(g,GF_GAP),R=st_gf(g,GF_COLOR);
     static const uint8_t bend[8]={0,3,7,12,19,24,36,48};
@@ -66,7 +74,7 @@ static void stattic_bits_make(dbits_t *s,uint32_t lane,uint32_t g,uint32_t vel,i
         if(!s->att)s->att=1;
     }
     if(bendm>0)s->bend+=s->bend>=0?bendm*8:-bendm*8;else if(bendm<0)s->bend=s->bend*(64+bendm)/64;
-    s->base16=note*16+(int32_t)(st_mix32(g)&15u)+tune16;
+    s->base16=(note+semi)*16+(int32_t)(st_mix32(g)&15u)+tune16;
     s->tph=(((st_mix32(g^0x68e31da4u)>>8)&0x1FFFu)|(1u<<s->p3)|(1u<<s->p2))<<16;   /* (t starts on: its slow bits already set) */
     s->pe=s->bend?32767:0;
     s->blk=1;s->env=0;s->env_to=(int32_t)(32767u/s->att);
@@ -79,7 +87,7 @@ static void stattic_bits_make(dbits_t *s,uint32_t lane,uint32_t g,uint32_t vel,i
 static const int16_t ST_DR_MID[5]={370,345,330,346,346};             /* (1/4 dB: kick, snare, hat, percussion, the low one) */
 static int32_t stattic_dna_level(uint32_t lane,uint32_t g)
 {
-    static dbits_t s;int32_t buf[CTL];uint64_t win[14]={0},best=0;uint32_t k=lane==1u?4u:ST_LANE_CATEGORY[lane&15u]&3u;
+    static dbits_t s;int32_t buf[CTL];uint64_t win[14]={0},best=0;uint32_t k=ST_LANE_CATEGORY[lane&15u]&3u;
     stattic_bits_make(&s,lane,g,110,0,0,0);
     for(uint32_t b=0;b<206u;b++){
         uint64_t e=0;int alive=db_render(&s,buf,CTL);
@@ -91,9 +99,9 @@ static int32_t stattic_dna_level(uint32_t lane,uint32_t g)
     return q*12-ST_DR_MID[k];
 }
 /* a new genome for lane: every field drawn */
-static uint32_t stattic_dna_new(uint32_t lane,uint32_t *r)
+static uint32_t stattic_dna_new(uint32_t cat,uint32_t *r)  /* (cat: kick, snare, hat, percussion) */
 {
-    uint32_t x=*r,g=0;
+    uint32_t x=*r,g=0,lane=ST_DR_MEAS[cat&3u];
     for(uint32_t t=0;t<10u;t++){                                /* (none silent, none blaring) */
         x^=x<<13;x^=x>>17;x^=x<<5;if(!x)x=0x6d2b79f5u;g=st_mix32(x^lane*0x85ebca77u);
 #ifndef ST_DR_LEVEL_FREE
@@ -102,6 +110,10 @@ static uint32_t stattic_dna_new(uint32_t lane,uint32_t *r)
     }
     *r=x;
     return g;
+}
+static int stattic_dna_ok(uint32_t cat,uint32_t g)
+{
+    int32_t lv=stattic_dna_level(ST_DR_MEAS[cat&3u],g);return lv>=-24&&lv<=18;
 }
 /* genome g mutated a little: n fields, each one step up or down (the body and the noise, kinds: now and then
  * another); the pitch, decay, filter and crush most often */
@@ -121,21 +133,12 @@ static uint32_t stattic_dna_mutate(uint32_t g,uint32_t n,uint32_t *r)
     }
     return g;
 }
-/* every lane of mask: a new sound */
+/* every instrument of mask (bit 0 kick .. 3 percussion): a new sound */
 static void stattic_drum_random(uint32_t *dna,uint32_t mask,uint32_t *state)
 {
-    for(uint32_t lane=0;lane<16u;lane++)if((mask>>lane)&1u){
-        uint32_t g;do g=stattic_dna_new(lane,state);while(g==dna[lane]);
-        dna[lane]=g;
+    for(uint32_t c=0;c<4u;c++)if((mask>>c)&1u){
+        uint32_t g;do g=stattic_dna_new(c,state);while(g==dna[c]);
+        dna[c]=g;
     }
 }
-/* the kit's name: BITS and four hex digits of its genomes (as Fractal Bits shows its seed) */
-static void stattic_drum_kit_name(char *b)
-{
-    uint32_t h=0x811c9dc5u;
-    for(uint32_t l=0;l<16u;l++)h=st_mix32(h^stattic_drum_dna[l]);
-    static const char hex[]="0123456789ABCDEF";
-    b[0]='B';b[1]='I';b[2]='T';b[3]='S';b[4]=' ';
-    for(uint32_t i=0;i<4u;i++)b[5u+i]=hex[(h>>(12u-4u*i))&15u];
-    b[9]=0;
-}
+static uint32_t stattic_dr_rtm_ms;                   /* (K1 / K2 turned: the header's RTM number, stattic_ui_support.c) */

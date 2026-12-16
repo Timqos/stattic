@@ -1,0 +1,79 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# (2026-12-16, the owner) a simulator to try first: a push to a sim/** branch builds only the browser simulator and
+# puts it at /sim-test/ on the site. The install page, its firmware and the main simulator (/sim/) stay as they are;
+# when the owner is happy, the change goes to the firmware branch and onto the install page as always.
+name: STATTIC simulator test
+
+on:
+  push:
+    branches: ['sim/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stattic-sim-test
+  cancel-in-progress: true
+
+jobs:
+  sim:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python build dependencies
+        run: python -m pip install Pillow==13.0.0 fonttools==4.61.1
+      - name: Generated headers (STATTIC)
+        run: FELUCCA_STATTIC=1 python -c "import sys;sys.argv=['x'];sys.path.insert(0,'tools');import build;build.generate()"
+      - name: STATTIC host checks (C)
+        run: |
+          cc -O2 -w -fwrapv -Ibuild/gen -Ifirmware/src -Ifirmware/hal tests/stattic_runtime_test.c -lm -lpthread -o build/stattic_runtime
+          build/stattic_runtime
+      - name: Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 3.1.74
+      - name: Browser simulator
+        run: python tools/build_stattic_web.py
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+      - name: The simulator onto /sim-test/
+        env:
+          SHA: ${{ github.sha }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil
+          from pathlib import Path
+          site = Path('site') / 'sim-test'
+          site.mkdir(exist_ok=True)
+          for f in Path('web/stattic/sim').glob('*'):
+              if f.is_file(): shutil.copy(f, site / f.name)
+          shutil.copy('build/stattic-web/stattic.wasm', site / 'stattic.wasm')
+          web = json.loads(Path('build/stattic-web/build.json').read_text())
+          web.update(version='STATTIC TEST · ' + os.environ['SHA'][:7], branch=os.environ['BRANCH'])
+          (site / 'build.json').write_text(json.dumps(web, indent=2) + '\n')
+          html = (site / 'index.html').read_text()
+          html = html.replace('<h1>STATTIC FM-1</h1>', '<h1>STATTIC FM-1 · TEST ' + os.environ['SHA'][:7] + '</h1>')
+          (site / 'index.html').write_text(html)
+          print('sim-test', web['wasm_sha256'])
+          PY
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A sim-test
+          git commit -m "Simulator test: ${GITHUB_SHA::7} from ${GITHUB_REF_NAME}" || exit 0
+          git push origin HEAD:gh-pages
+      - name: Deploy the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish-simulator.yml --ref main -R "$GITHUB_REPOSITORY"

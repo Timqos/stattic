@@ -37,6 +37,34 @@ static uint32_t stattic_pending_mute_bits(void)
     return stattic_ms_pending?now^stattic_ms_mute:0;
 }
 static uint32_t stattic_pending_solo_bits(void) { return stattic_ms_pending?song.solo^stattic_ms_solo:0; }
+/* (2026-12-16, the owner: "the digits must run with the knob, not jump to the number") DR's name in the header:
+ * BITS and four hex digits of its sounds' genomes, or, a while after K1 / K2 turned, RTM and four of the rhythm
+ * (the one waiting for its bar); each digit rolls, a step every 30 ms, to the number it is to show */
+static uint16_t st_name_shown;static uint8_t st_name_mode;static uint32_t st_name_ms;
+static void stattic_drum_kit_name(char *b)
+{
+    uint32_t h=0x811c9dc5u,rtm=stattic_dr_rtm_ms&&fm1_ms-stattic_dr_rtm_ms<1800u;
+    if(rtm){
+        const stattic_change_t *q=&stattic_change[TRK_DRUM];
+        const dstep_t *d=q->armed&&(q->what&ST_CHANGE_PATTERN)?q->value.pattern.drum:TDRUM->dstep;
+        for(uint32_t s=0;s<NSTEP;s++)h=st_mix32(h^dstep_mask(&d[s])^s<<16);
+    }else for(uint32_t c=0;c<4u;c++)h=st_mix32(h^stattic_drum_dna[c]);
+    uint16_t want=(uint16_t)h;
+    if(st_name_mode!=rtm){st_name_mode=(uint8_t)rtm;st_name_shown=(uint16_t)(want^0x9696u);}
+    if(st_name_shown!=want){
+        if(fm1_ms-st_name_ms>=30u){
+            st_name_ms=fm1_ms;
+            for(uint32_t i=0;i<16u;i+=4u)if(((st_name_shown^want)>>i)&15u)
+                st_name_shown=(uint16_t)((st_name_shown&~(15u<<i))|((((st_name_shown>>i)+1u)&15u)<<i));
+        }
+        stattic_ui_dirty=1;                             /* (rolling: drawn again) */
+    }
+    static const char hex[]="0123456789ABCDEF";
+    const char *w=rtm?"RTM ":"BITS ";uint32_t n=0;
+    while(w[n]){b[n]=w[n];n++;}
+    for(uint32_t i=0;i<4u;i++)b[n+i]=hex[(st_name_shown>>(12u-4u*i))&15u];
+    b[n+4u]=0;
+}
 static void stattic_sound_name(const track_t *t,char *b)
 {
     if(is_drum(t)){stattic_drum_kit_name(b);return;}   /* (2026-12-16: BITS and its genomes' hex) */

@@ -40,7 +40,7 @@ int main(void)
         uint32_t sum=proj_hash(old,at);memcpy(old+at,&sum,4);
         project_t r2;assert(proj_import(&q,old,(int)(at+4u)));assert(proj_ok(&q)&&!memcmp(q.t,p.t,sizeof p.t)&&!memcmp(q.other,p.other,sizeof p.other));
         assert(proj_import(&r2,old,(int)(at+4u))&&!memcmp(q.dna,r2.dna,sizeof q.dna));       /* (the same each time) */
-        for(uint32_t i=1;i<16;i++)assert(q.dna[i]!=q.dna[i-1u]);
+        for(uint32_t i=1;i<4;i++)assert(q.dna[i]!=q.dna[i-1u]);
         old[100]^=1;assert(!proj_import(&q,old,(int)(at+4u)));
     }
     p.magic=PROJ_MAGIC_V5;p.sum=proj_sum(&p);assert(!proj_import(&q,&p,sizeof p));

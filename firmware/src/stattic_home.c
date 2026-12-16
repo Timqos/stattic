@@ -126,7 +126,7 @@ static void stattic_page_body(uint32_t page)
             stattic_text(15,68,"PRM",T_TEXT,14,20,3);stattic_text(73,68,track_desc(t,id)->label,T_THEME,14,20,6);stattic_text(179,68,pct,T_TEXT,11,20,4);
         }else if(page==1u){
             stattic_text(16,71,"GEN",T_TEXT,14,20,3);stattic_small_icon(0,76,66);
-            cv_rect(125,65,103,30,T_THEME);{static const char *const drn[4]={"LOW","TOP","WHITE","BLACK"};   /* (2026-12-16: rhythms, sounds) */
+            cv_rect(125,65,103,30,T_THEME);{static const char *const drn[4]={"RTM KS","RTM HP","SND KS","SND HP"};   /* (2026-12-16: rhythm, sound; K kick S snare H hat P percussion) */
             stattic_text(134,71,song.sel==TRK_DRUM?drn[stattic_focus[1]&3u]:song.sel==0u&&stattic_focus[1]==3u?"G/LCK":ST_GEN_NAMES[stattic_focus[1]],T_INK,13,21,6);}
         }else{
             stattic_text(16,71,"MIXER",T_TEXT,13,20,5);

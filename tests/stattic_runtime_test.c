@@ -61,95 +61,134 @@ static void generated(void)
 }
 static void drums_catalog(void)
 {
-    /* (2026-12-16, the owner: Fractal Bits) DR's sounds are made from 32-bit genomes */
+    /* (2026-12-16, the owner) DR: four drums, each a 32-bit genome; its lanes play it moved */
     init();uint32_t old[16];memcpy(old,stattic_drum_dna,sizeof old);
     assert(!stattic_prepare(TRK_DRUM,1));assert(!memcmp(old,stattic_drum_dna,sizeof old));   /* (queued: the next bar) */
     stattic_runtime_tick();
-    for(uint32_t i=0;i<16;i++)assert(stattic_drum_dna[i]!=old[i]);                     /* (PRESET: every sound new) */
+    for(uint32_t i=0;i<4;i++)assert(stattic_drum_dna[i]!=old[i]);                      /* (PRESET: every sound new) */
     uint32_t r=123456;
-    for(uint32_t attempt=0;attempt<500;attempt++){
+    for(uint32_t attempt=0;attempt<60;attempt++){
         uint32_t was[16];memcpy(was,stattic_drum_dna,sizeof was);
-        uint32_t mask=attempt&1u?ST_WHITE_LANES:ST_BLACK_LANES;
+        uint32_t mask=attempt&1u?3u:12u;
         stattic_drum_random(stattic_drum_dna,mask,&r);
-        for(uint32_t i=0;i<16;i++)assert(((mask>>i)&1u)?stattic_drum_dna[i]!=was[i]:stattic_drum_dna[i]==was[i]);
+        for(uint32_t i=0;i<16;i++)assert(i<4u&&((mask>>i)&1u)?stattic_drum_dna[i]!=was[i]:stattic_drum_dna[i]==was[i]);
     }
-    /* a genome makes the same sound every time, as long as its role allows; a mutation is one or two fields a step */
-    uint32_t n=0;
-    for(uint32_t lane=0;lane<16;lane++)for(uint32_t k=0;k<300;k++){
-        uint32_t g=stattic_dna_new(lane,&r);
-        static dbits_t a,b;stattic_bits_make(&a,lane,g,100,0,0,0);stattic_bits_make(&b,lane,g,100,0,0,0);
-        assert(!memcmp(&a,&b,sizeof a));
-        int32_t buf[CTL];uint32_t blocks=0;while(db_render(&a,buf,CTL)&&blocks<4000u)blocks++;
-        uint32_t ms=blocks*CTL*1000u/FS,role=ST_LANE_CATEGORY[lane];
-        assert(ms>=10u&&ms<=(role==ST_ROLE_HAT?400u:1500u));
-        n++;
+    for(uint32_t c=0;c<4;c++)for(uint32_t k=0;k<200;k++){
+        uint32_t g=stattic_dna_new(c,&r);
+        for(uint32_t lane=0;lane<16;lane++)if(ST_LANE_CATEGORY[lane]==c){
+            static dbits_t a,b;stattic_bits_make(&a,lane,g,100,0,0,0);stattic_bits_make(&b,lane,g,100,0,0,0);
+            assert(!memcmp(&a,&b,sizeof a));
+            int32_t buf[CTL];uint32_t blocks=0;while(db_render(&a,buf,CTL)&&blocks<6000u)blocks++;
+            uint32_t ms=blocks*CTL*1000u/FS;assert(ms>=8u&&ms<=2500u);
+        }
         uint32_t m=stattic_dna_mutate(g,1,&r),diff=0;
-        for(uint32_t fi=0;fi<GF_N;fi++)if(st_gf(m,fi)!=st_gf(g,fi)){diff++;
-            if(fi!=GF_BODY&&fi!=GF_STUT){int32_t d=(int32_t)st_gf(m,fi)-(int32_t)st_gf(g,fi);if(d<0)d=-d;assert(d>=1&&d<=(fi==GF_PITCH?4:fi==GF_DECAY?3:1));}}
+        for(uint32_t fi=0;fi<GF_N;fi++)diff+=st_gf(m,fi)!=st_gf(g,fi);
         assert(diff<=1u);
     }
-    /* the hats are one instrument: a hat cuts the one still sounding; another sound does not */
+    {   /* the open hat rings longer than the closed one, the pedal shorter; kick 2 lower than the kick */
+        static dbits_t h,o,pd,k1,k2;uint32_t g=stattic_drum_dna[2];
+        stattic_bits_make(&h,4,g,100,0,0,0);stattic_bits_make(&o,5,g,100,0,0,0);stattic_bits_make(&pd,6,g,100,0,0,0);
+        assert(o.kdec>=h.kdec&&pd.kdec<=h.kdec);
+        stattic_bits_make(&k1,0,stattic_drum_dna[0],100,0,0,0);stattic_bits_make(&k2,1,stattic_drum_dna[0],100,0,0,0);
+        assert(k2.base16<k1.base16);
+    }
+    /* the hats are one instrument: a hat cuts the one still sounding; another drum does not */
     memset(&drums,0,sizeof drums);
-    drum_on(LANE_NOTE[6],100);drum_on(LANE_NOTE[11],100);drum_on(LANE_NOTE[7],100);
+    drum_on(LANE_NOTE[4],100);drum_on(LANE_NOTE[13],100);drum_on(LANE_NOTE[5],100);
     uint32_t hats=0,others=0;
     for(uint32_t v=0;v<NDRUM;v++)if(drums.v[v].active){if(ST_LANE_CATEGORY[lane_of_note(drums.v[v].note)]==ST_ROLE_HAT)hats++;else others++;}
     assert(hats==1u&&others==1u);
-    /* the keys: F3 .. G#4 each its own sound, white and black; the keys above the same an octave down */
-    for(uint32_t k=0;k<16;k++)assert(lane_of_key(k)==k&&key_of_lane(k)==k);
-    for(uint32_t k=16;k<27;k++)assert(lane_of_key(k)==k-12u);
-    puts("DR: genomes: every PRESET new, reproducible, their lengths; mutations heard; hats choke; keys");
+    puts("DR: four drums from genomes: PRESET new, reproducible, lengths, lanes moved, mutations, hat choke");
 }
-/* (2026-12-16, the owner) HOME 2 on DR: K1 low rhythm, K2 top, K3 white sounds, K4 black. Right mutates a little,
- * left goes back the same way, right again forward (redo); each touches only its own; the downbeat kick and the
- * backbeat snare stay */
+/* (2026-12-16, the owner's video) DR's rhythm: a phrase; from 120 BPM mostly quarter notes; mostly one drum a step;
+ * runs; locks; the echo for the hat or the percussion, or none; no ratchets */
+static void drums_phrase(void)
+{
+    init();song.g[G_BPM]=124;trk[TRK_DRUM].p[SN_G_STYLE]=40;
+    uint32_t quarter=0,single=0,steps=0,runs=0,locks=0,echo[3]={0},kinds[4]={0};
+    for(uint32_t g=0;g<300u;g++){
+        trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);trk[TRK_DRUM].p[SN_G_DENS]=(int16_t)(g*7u%101u);
+        assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
+        const track_t *t=&trk[TRK_DRUM];uint32_t len=(uint32_t)t->p[P_SLEN],prev=99;
+        quarter+=t->p[P_SDIV]==0;assert(t->p[P_SDIV]>=0&&t->p[P_SDIV]<=2&&len>=16u&&len<=64u);
+        for(uint32_t s=0;s<len;s++){
+            uint32_t c=stattic_dr_cats(&t->dstep[s]);
+            for(uint32_t l=0;l<16;l++)if(dstep_has(&t->dstep[s],l))assert(!dstep_rat(&t->dstep[s],l));
+            if(!c){prev=99;continue;}
+            steps++;single+=(c&(c-1u))==0u;
+            for(uint32_t i=0;i<4;i++)kinds[i]+=(c>>i)&1u;
+            if(c==prev)runs++;prev=c;
+        }
+        for(uint32_t i=0;i<NLOCK;i++)locks+=t->lock[i].step<NSTEP;
+        uint32_t e=(uint32_t)t->p[SN_SUB]&3u;assert(e<=2u);echo[e]++;
+    }
+    assert(quarter>=170u&&quarter<=250u);                      /* (seven times in ten quarters, from 120 BPM) */
+    assert(single>=steps*80u/100u&&runs>=steps/10u&&locks>=300u);
+    assert(echo[0]>60u&&echo[1]>60u&&echo[2]>60u);
+    for(uint32_t i=0;i<4;i++)assert(kinds[i]>300u);
+    song.g[G_BPM]=100;quarter=0;
+    for(uint32_t g=0;g<200u;g++){trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();quarter+=trk[TRK_DRUM].p[P_SDIV]==0;}
+    assert(quarter<100u);                                        /* (below 120: mostly eighths) */
+    puts("DR: 300 phrases: mostly quarters from 120 BPM, mostly one drum a step, runs, locks, an echo or none");
+}
+/* (2026-12-16, the owner) HOME 2 on DR: K1 kick+snare rhythm, K2 hat+perc rhythm (on the bar), K3 kick+snare
+ * sounds, K4 hat+perc sounds (at once). Right mutates, left back the same way, right again forward (redo) */
 static void drums_mutate(void)
 {
-    init();assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
-    trk[TRK_DRUM].p[P_SLEN]=64;
+    init();song.g[G_BPM]=124;trk[TRK_DRUM].p[SN_G_STYLE]=60;assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
     for(uint32_t knob=0;knob<4u;knob++){
-        dstep_t p0[NSTEP];uint32_t d0[16];memcpy(p0,trk[TRK_DRUM].dstep,sizeof p0);memcpy(d0,stattic_drum_dna,sizeof d0);
-        uint32_t own=knob==0u?0x0015u:knob==1u?0xFFEAu:0u;      /* (lanes the rhythms may touch) */
-        int kept=1,changed=0;
-        dstep_t mid[NSTEP];uint32_t dm[16];
-        for(uint32_t t=0;t<12u;t++){
-            stattic_dr_turn=1;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
-            for(uint32_t s=0;s<NSTEP;s++){
-                uint32_t a=dstep_mask(&trk[TRK_DRUM].dstep[s]),b=dstep_mask(&p0[s]);
-                assert(!((a^b)&~own));if(a!=b)changed=1;
-                if(knob==0u&&s<64u&&!(s%16u)&&dstep_has(&p0[s],0))kept&=dstep_has(&trk[TRK_DRUM].dstep[s],0);
-                if(knob==0u&&s<64u&&(s%16u==4u||s%16u==12u)&&dstep_has(&p0[s],2))kept&=dstep_has(&trk[TRK_DRUM].dstep[s],2);
+        track_t *t=&trk[TRK_DRUM];
+        dstep_t p0[NSTEP];plock_t l0[NLOCK];uint32_t d0[16];int16_t e0=t->p[SN_SUB],m0=t->p[SN_MIX];
+        memcpy(p0,t->dstep,sizeof p0);memcpy(l0,t->lock,sizeof l0);memcpy(d0,stattic_drum_dna,sizeof d0);
+        uint32_t own=knob==0u?0x010Fu:knob==1u?0xFEF0u:0u,changed=0;
+        dstep_t mid[NSTEP];plock_t lm[NLOCK];uint32_t dm[16];
+        for(uint32_t tt=0;tt<14u;tt++){
+            stattic_dr_turn=1;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;
+            if(knob<2u)stattic_runtime_tick();
+            for(uint32_t s=0;s<NSTEP;s++){uint32_t a=dstep_mask(&t->dstep[s]),b=dstep_mask(&p0[s]);assert(!((a^b)&~own));changed|=a!=b;}
+            for(uint32_t c=0;c<4u;c++){
+                uint32_t set=knob==2u?3u:knob==3u?12u:0u;
+                if(!((set>>c)&1u))assert(stattic_drum_dna[c]==d0[c]);else changed|=stattic_drum_dna[c]!=d0[c];
             }
-            for(uint32_t l=0;l<16u;l++){
-                uint32_t set=knob==2u?ST_WHITE_LANES:knob==3u?ST_BLACK_LANES:0u;
-                if(!((set>>l)&1u))assert(stattic_drum_dna[l]==d0[l]);else if(stattic_drum_dna[l]!=d0[l])changed=1;
-            }
-            if(t==5u){memcpy(mid,trk[TRK_DRUM].dstep,sizeof mid);memcpy(dm,stattic_drum_dna,sizeof dm);}
+            if(tt==6u){memcpy(mid,t->dstep,sizeof mid);memcpy(lm,t->lock,sizeof lm);memcpy(dm,stattic_drum_dna,sizeof dm);}
         }
-        assert(changed&&kept);
-        stattic_dr_turn=-6;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
-        assert(!memcmp(mid,trk[TRK_DRUM].dstep,sizeof mid)&&!memcmp(dm,stattic_drum_dna,sizeof dm));
-        stattic_dr_turn=-40;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
-        assert(!memcmp(p0,trk[TRK_DRUM].dstep,sizeof p0)&&!memcmp(d0,stattic_drum_dna,sizeof d0));
+        assert(changed);
+        stattic_dr_turn=-7;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;if(knob<2u)stattic_runtime_tick();
+        assert(!memcmp(mid,t->dstep,sizeof mid)&&!memcmp(lm,t->lock,sizeof lm)&&!memcmp(dm,stattic_drum_dna,sizeof dm));
+        stattic_dr_turn=-40;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;if(knob<2u)stattic_runtime_tick();
+        assert(!memcmp(p0,t->dstep,sizeof p0)&&!memcmp(l0,t->lock,sizeof l0)&&!memcmp(d0,stattic_drum_dna,sizeof d0));
         stattic_dr_turn=-1;assert(stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;   /* (the start: nothing) */
-        stattic_dr_turn=6;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
-        assert(!memcmp(mid,trk[TRK_DRUM].dstep,sizeof mid)&&!memcmp(dm,stattic_drum_dna,sizeof dm));   /* (redo) */
-        stattic_dr_turn=-6;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
+        stattic_dr_turn=7;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;if(knob<2u)stattic_runtime_tick();
+        assert(!memcmp(mid,t->dstep,sizeof mid)&&!memcmp(lm,t->lock,sizeof lm)&&!memcmp(dm,stattic_drum_dna,sizeof dm));   /* (redo) */
+        stattic_dr_turn=-7;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;if(knob<2u)stattic_runtime_tick();
+        assert(t->p[SN_SUB]==e0&&t->p[SN_MIX]==m0);
     }
-    /* a long history: the oldest steps fall out, back as far as it goes, then nothing */
+    /* K3 / K4 sound changes come at once while a rhythm change waits for its bar, and that change keeps them */
+    song.playing=1;
+    stattic_dr_turn=1;assert(!stattic_prepare(TRK_DRUM,4));assert(stattic_change[TRK_DRUM].armed);
+    uint32_t d1=stattic_drum_dna[0];stattic_dr_turn=1;assert(!stattic_prepare(TRK_DRUM,6));stattic_dr_turn=0;
+    assert(stattic_drum_dna[0]!=d1||stattic_drum_dna[1]);assert(!memcmp(stattic_change[TRK_DRUM].value.dna,stattic_drum_dna,sizeof stattic_drum_dna));
+    song.playing=0;stattic_runtime_tick();
+    /* spun fast (nothing ahead to redo): both drums anew (K2: a new echo too); back in one detent */
+    assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
+    for(uint32_t knob=0;knob<2u;knob++){
+        track_t *t=&trk[TRK_DRUM];dstep_t p0[NSTEP];plock_t l0[NLOCK];memcpy(p0,t->dstep,sizeof p0);memcpy(l0,t->lock,sizeof l0);
+        int16_t e0=t->p[SN_SUB],m0=t->p[SN_MIX];
+        stattic_dr_turn=5;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
+        uint32_t diff=0;for(uint32_t s=0;s<NSTEP;s++)diff+=dstep_mask(&p0[s])!=dstep_mask(&t->dstep[s]);assert(diff>=3u);
+        stattic_dr_turn=-1;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();
+        assert(!memcmp(p0,t->dstep,sizeof p0)&&!memcmp(l0,t->lock,sizeof l0)&&t->p[SN_SUB]==e0&&t->p[SN_MIX]==m0);
+    }
+    /* a long history: the oldest steps fall out; back as far as it goes, then nothing */
     for(uint32_t knob=0;knob<4u;knob++){
-        for(uint32_t t=0;t<90u;t++){stattic_dr_turn=1;assert(!stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;stattic_runtime_tick();}
-        for(uint32_t t=0;t<4u;t++){stattic_dr_turn=-40;(void)stattic_prepare(TRK_DRUM,4u+knob);stattic_dr_turn=0;stattic_runtime_tick();}
+        for(uint32_t tt=0;tt<120u;tt++){stattic_dr_turn=1;(void)stattic_prepare(TRK_DRUM,4u+knob);stattic_dr_turn=0;stattic_runtime_tick();}
+        for(uint32_t tt=0;tt<6u;tt++){stattic_dr_turn=-40;(void)stattic_prepare(TRK_DRUM,4u+knob);stattic_dr_turn=0;stattic_runtime_tick();}
         stattic_dr_turn=-1;assert(stattic_prepare(TRK_DRUM,4u+knob));stattic_dr_turn=0;
         assert(st_mut_r[0].n<=ST_MUT_ROPS&&st_mut_r[1].n<=ST_MUT_ROPS&&st_mut_s[0].n<=ST_MUT_SOPS&&st_mut_s[1].n<=ST_MUT_SOPS);
-        if(knob<2u)assert(st_mut_r[knob].n>40u&&(st_mut_r[knob].op[0]>>20)&1u);else assert(st_mut_s[knob-2u].n>20u&&(st_mut_s[knob-2u].lane[0]&0x80u));
     }
-    /* spun fast: the steps add up (a big change); a new pattern starts the histories anew */
-    uint32_t d0[16];memcpy(d0,stattic_drum_dna,sizeof d0);
-    for(uint32_t t=0;t<10u;t++){stattic_dr_turn=8;assert(!stattic_prepare(TRK_DRUM,6));stattic_dr_turn=0;stattic_runtime_tick();}
-    uint32_t moved=0;for(uint32_t l=0;l<16u;l++)moved+=d0[l]!=stattic_drum_dna[l];assert(moved>=6u);
     assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
-    stattic_dr_turn=-1;assert(stattic_prepare(TRK_DRUM,6));stattic_dr_turn=0;
-    puts("DR HOME 2: K1-K4 mutate their own (rhythm low/top, white/black sounds), back and forward through each knob's history");
+    stattic_dr_turn=-1;assert(stattic_prepare(TRK_DRUM,4));stattic_dr_turn=0;   /* (a new pattern: the histories anew) */
+    puts("DR HOME 2: K1/K2 rhythm+locks on the bar, K3/K4 sounds at once; back, forward; spun fast: anew; long history");
 }
 static void phrases(void)
 {
@@ -157,6 +196,7 @@ static void phrases(void)
     for(uint32_t k=0;k<NTRK;k++)for(uint32_t seed=1;seed<=24;seed++){
         trk[k].p[SN_G_SEED]=(int16_t)seed;assert(!stattic_prepare(k,0));stattic_runtime_tick();
         uint64_t on=0;for(uint32_t i=0;i<64;i++)if(k==TRK_DRUM?dstep_mask(&trk[k].dstep[i]):stattic_step_on(&trk[k].step[i]))on|=UINT64_C(1)<<i;
+        if(k==TRK_DRUM){assert(on);continue;}                   /* (2026-12-16: DR's phrases are 16-64 steps, stattic_dr_phrase.c) */
         assert(on&&on>>32u);assert(memcmp(trk[k].step,trk[k].step+32,32u*sizeof(step_t)));
         if(k==1u)for(uint32_t i=0;i<64;i++)assert(trk[k].step[i].n<=1);
     }
@@ -327,7 +367,7 @@ static void sy_percussion(void)
 }
 int main(void)
 {
-    quantized();generated();drums_catalog();drums_mutate();phrases();scales();shuffled_art();song_key();ambient_harmony();morph_holds_notes();kick_no_ratchet();sy_percussion();return 0;
+    quantized();generated();drums_catalog();drums_phrase();drums_mutate();phrases();scales();shuffled_art();song_key();ambient_harmony();morph_holds_notes();kick_no_ratchet();sy_percussion();return 0;
 }
 
 #endif

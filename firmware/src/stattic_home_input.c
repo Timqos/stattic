@@ -101,6 +101,7 @@ static void stattic_home_input(uint32_t *pressed)
             TSEL->p[id]=(int16_t)clamp(TSEL->p[id]+s,d->min,d->max);stattic_touch(TSEL,id);STATTIC_GUARD_RESTORE(f);
         }else if(stattic_home_page==1u){
             stattic_dr_turn=(int8_t)clamp(s,-40,40);   /* (2026-12-16: DR's knobs mutate right, go back left) */
+            if(k==TRK_DRUM&&knob<2u)stattic_dr_rtm_ms=fm1_ms|1u;   /* (the header shows the rhythm's number a while) */
             stattic_prepare_scope(k,knob);stattic_dr_turn=0;
         }
         else if(stattic_home_page==2u){
