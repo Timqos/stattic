@@ -17,7 +17,15 @@ static inline void sc_dot(int32_t top,int32_t x,int32_t y,uint16_t sw)     /* on
     y+=top+cv_oy;
     if((uint32_t)y<cv_h&&(uint32_t)x<(uint32_t)SC_VW)cv_px[(uint32_t)y*cv_w+16u+(uint32_t)x]=sw;
 }
-#define SC_RGB(r,g,b) ((uint16_t)((((r)>>3)<<11)|(((g)>>2)<<5)|((b)>>3)))
+/* (2026-12-16, the owner: the scene looked pale on the FM-1's screen) every scene colour more saturated: pushed away
+ * from its own grey (luma) by SC_SAT/16, clipped; greys and whites stay as they are. tools/gen_stattic_world.py does
+ * the same to the sprites' palette, so the two agree */
+#define SC_SAT 29
+#define SC_LUMA(r,g,b) (((r)*77+(g)*150+(b)*29)>>8)
+#define SC_VIV1(c,y) ((y)+((c)-(y))*SC_SAT/16)
+#define SC_VIV(c,y) (SC_VIV1(c,y)<0?0:SC_VIV1(c,y)>255?255:SC_VIV1(c,y))
+#define SC_RAW(r,g,b) ((uint16_t)((((uint32_t)(r)>>3)<<11)|(((uint32_t)(g)>>2)<<5)|((uint32_t)(b)>>3)))
+#define SC_RGB(r,g,b) SC_RAW(SC_VIV((int32_t)(r),SC_LUMA((int32_t)(r),(int32_t)(g),(int32_t)(b))),SC_VIV((int32_t)(g),SC_LUMA((int32_t)(r),(int32_t)(g),(int32_t)(b))),SC_VIV((int32_t)(b),SC_LUMA((int32_t)(r),(int32_t)(g),(int32_t)(b))))
 /* the remappable colours: petals (six), canopies (five: green, pink, autumn, teal, violet) */
 static const uint16_t SC_PETAL[6]={SC_RGB(236,110,170),SC_RGB(250,214,92),SC_RGB(120,200,255),SC_RGB(244,244,250),SC_RGB(244,146,60),SC_RGB(186,120,240)};
 static const uint16_t SC_CANOPY[5][3]={{SC_RGB(124,204,96),SC_RGB(70,156,72),SC_RGB(36,98,52)},{SC_RGB(250,150,200),SC_RGB(220,96,160),SC_RGB(150,56,120)},
@@ -46,10 +54,10 @@ static void stattic_scene_draw(int32_t top,int32_t bottom,uint16_t white,uint16_
     (void)white;(void)grey;
     int32_t H=(bottom-top)/SC_S,gy=H-8;
     if(!sc.inited)sc_init();
-    /* the sky: night above, violet at the horizon */
+    /* the sky: deep blue night above, a vivid violet at the horizon */
     for(int32_t r=0;r<gy;r++){
         int32_t t=r*r;uint32_t n=(uint32_t)(gy*gy);
-        uint16_t c=(uint16_t)((((10u+(uint32_t)(68*t)/n)>>3)<<11)|(((10u+(uint32_t)(36*t)/n)>>2)<<5)|((32u+(uint32_t)(70*t)/n)>>3));
+        uint16_t c=(uint16_t)((((4u+(uint32_t)(116*t)/n)>>3)<<11)|(((6u+(uint32_t)(30*t)/n)>>2)<<5)|((44u+(uint32_t)(120*t)/n)>>3));
         cv_rect(16,top+r*SC_S,SC_VW,SC_S,c);
     }
     {   /* stars, a slow drift; sparkles on the hats */

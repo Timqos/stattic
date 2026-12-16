@@ -279,7 +279,9 @@ static int stattic_dr_sounds(uint32_t *dna,uint32_t knob,int32_t turn,uint32_t *
         uint32_t done=0;
         for(uint32_t c=c0;c<c0+2u;c++){
             st_gene_t o=st_gene_get(dna,c),g=o;
-            if(!stattic_dna_mutate(c,&g,2u+strong,r))continue;
+            if(strong&&st_x32(r)%3u==0u)g=stattic_dna_new(c,r);   /* (15:14, the owner: variety: spun fast, now and then
+                                                                     * a drum anew, of any of its kinds) */
+            else if(!stattic_dna_mutate(c,&g,2u+strong,r))continue;
             for(uint32_t w=0;w<3u;w++)if(g.w[w]!=o.w[w]){
                 uint32_t i=c+4u*w;
                 dna[i]=g.w[w];h->x[h->n]=o.w[w]^g.w[w];h->lane[h->n]=(uint8_t)(i|(done?0u:0x80u));h->n++;done++;

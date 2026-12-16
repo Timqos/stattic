@@ -245,8 +245,17 @@ def check():
                 if ch != '.' and ch not in PALETTE:
                     raise SystemExit(f"{name}: '{ch}' has no colour")
 
-def rgb565(c):
+SAT = 29   # (2026-12-16, the owner: the scene looked pale) colours pushed from their grey by SAT/16, as SC_RGB does
+
+
+def vivid(c):
     r, g, b = c
+    y = (r * 77 + g * 150 + b * 29) >> 8
+    return tuple(max(0, min(255, y + int((v - y) * SAT / 16))) for v in (r, g, b))   # (truncated as C does)
+
+
+def rgb565(c):
+    r, g, b = vivid(c)
     return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
 
 def header():
@@ -287,7 +296,7 @@ def preview(path):
                 if ch != '.':
                     for dx in range(S):
                         for dy in range(S):
-                            im.putpixel((x + i * S + dx, H - len(rows) * S + j * S + dy), PALETTE[ch])
+                            im.putpixel((x + i * S + dx, H - len(rows) * S + j * S + dy), vivid(PALETTE[ch]))
         x += (len(rows[0]) + 2) * S
     im.save(path)
 
