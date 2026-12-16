@@ -282,6 +282,10 @@ def check(img, syms, dis, rt):
         errors.append("RAM region overflow")
     if 0x54000 - pool < 8192:                     # keep >= 8 KiB of the pool spare
         errors.append(f"pool headroom {0x54000 - pool} B < 8192 B")
+        big = sorted(((int(m.group(2), 16), m.group(1), m.group(3)) for m in
+                      re.finditer(r"^[0-9a-f]+ .*?\s(\.pool|\.hot_text)\S*\s+([0-9a-f]+)\s+(\S+)$", syms, re.M)),
+                     reverse=True)[:24]
+        notes.append("the pool's biggest: " + ", ".join(f"{n} ({sec}) {sz} B" for sz, sec, n in big))
     return errors, notes
 
 
