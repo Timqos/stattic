@@ -101,6 +101,11 @@ static void stattic_home_input(uint32_t *pressed)
             TSEL->p[id]=(int16_t)clamp(TSEL->p[id]+s,d->min,d->max);stattic_touch(TSEL,id);STATTIC_GUARD_RESTORE(f);
         }else if(stattic_home_page==1u){
             stattic_dr_turn=(int8_t)clamp(s,-40,40);   /* (2026-12-16: DR's knobs mutate right, go back left) */
+            if(k==TRK_DRUM&&knob<2u&&s>0){              /* (K1, K2 spun: four detents within 0.4 s, the pair anew) */
+                static uint32_t fast_ms[2];static int32_t fast_n[2];
+                fast_n[knob]=fm1_ms-fast_ms[knob]<400u?fast_n[knob]+s:s;fast_ms[knob]=fm1_ms;
+                if(fast_n[knob]>=4){stattic_dr_turn=3;fast_n[knob]=0;}
+            }
             if(k==TRK_DRUM&&knob<2u)stattic_dr_rtm_ms=fm1_ms|1u;   /* (the header shows the rhythm's number a while) */
             stattic_prepare_scope(k,knob);stattic_dr_turn=0;
         }

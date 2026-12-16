@@ -100,8 +100,8 @@ static void drums_catalog(void)
     assert(hats==1u&&others==1u);
     puts("DR: four drums from genomes: PRESET new, reproducible, lengths, lanes moved, mutations, hat choke");
 }
-/* (2026-12-16, the owner's video) DR's rhythm: a phrase; from 120 BPM mostly quarter notes; mostly one drum a step;
- * runs; locks; the echo for the hat or the percussion, or none; no ratchets */
+/* (2026-12-16, the owner's DrumBox) DR's beat as its SEQ GEN builds it; from 120 BPM slower steps; GEN PARM locks
+ * and clean stutters (x2, never the kick); the echo for the hat or the percussion, or none */
 static void drums_phrase(void)
 {
     init();song.g[G_BPM]=124;trk[TRK_DRUM].p[SN_G_STYLE]=40;
@@ -113,7 +113,7 @@ static void drums_phrase(void)
         quarter+=t->p[P_SDIV]==0;assert(t->p[P_SDIV]>=0&&t->p[P_SDIV]<=2&&len>=16u&&len<=64u);
         for(uint32_t s=0;s<len;s++){
             uint32_t c=stattic_dr_cats(&t->dstep[s]);
-            for(uint32_t l=0;l<16;l++)if(dstep_has(&t->dstep[s],l))assert(!dstep_rat(&t->dstep[s],l));
+            for(uint32_t l=0;l<16;l++)if(dstep_has(&t->dstep[s],l))assert(dstep_rat(&t->dstep[s],l)<=(ST_LANE_CATEGORY[l]?1u:0u));
             if(!c){prev=99;continue;}
             steps++;single+=(c&(c-1u))==0u;
             for(uint32_t i=0;i<4;i++)kinds[i]+=(c>>i)&1u;
@@ -122,14 +122,14 @@ static void drums_phrase(void)
         for(uint32_t i=0;i<NLOCK;i++)locks+=t->lock[i].step<NSTEP;
         uint32_t e=(uint32_t)t->p[SN_SUB]&3u;assert(e<=2u);echo[e]++;
     }
-    assert(quarter>=170u&&quarter<=250u);                      /* (seven times in ten quarters, from 120 BPM) */
-    assert(single>=steps*80u/100u&&runs>=steps/10u&&locks>=300u);
+    assert(quarter>=60u&&quarter<=125u);                       /* (from 120 BPM: eighths 6, quarters 3, 16ths 1 in 10) */
+    assert(single<steps&&runs&&locks>=300u);
     assert(echo[0]>60u&&echo[1]>60u&&echo[2]>60u);
     for(uint32_t i=0;i<4;i++)assert(kinds[i]>300u);
     song.g[G_BPM]=100;quarter=0;
     for(uint32_t g=0;g<200u;g++){trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();quarter+=trk[TRK_DRUM].p[P_SDIV]==0;}
-    assert(quarter<100u);                                        /* (below 120: mostly eighths) */
-    puts("DR: 300 phrases: mostly quarters from 120 BPM, mostly one drum a step, runs, locks, an echo or none");
+    assert(quarter==0u);                                         /* (below 120: 16ths, eighths now and then) */
+    puts("DR: 300 DrumBox beats: kick/snare styles, euclidean hats and prime percussion, slower steps from 120 BPM, GEN PARM locks, an echo or none");
 }
 /* (2026-12-16, the owner) HOME 2 on DR: K1 kick+snare rhythm, K2 hat+perc rhythm (on the bar), K3 kick+snare
  * sounds, K4 hat+perc sounds (at once). Right mutates, left back the same way, right again forward (redo) */

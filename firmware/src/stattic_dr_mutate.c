@@ -11,13 +11,13 @@
  * The rhythm knobs' history: groups framed [0xE0000000|n] ops [0xF0000000|n] (n: the ops' words). An op: a cell
  * (step | lane << 6 | old << 10 | new << 15, a cell: on | level << 1 | ratchet << 3), or three words: 0x00200000 |
  * slot, the lock before, after (plock_t as a word); or 0x00400000 | id, the parameter before, after */
-#define ST_MUT_ROPS 384u
+#define ST_MUT_ROPS 512u
 #define ST_MUT_SOPS 40u
 typedef struct { uint32_t op[ST_MUT_ROPS]; uint16_t n,at; } st_mut_rhythm_t;
 typedef struct { uint32_t old[ST_MUT_SOPS],nw[ST_MUT_SOPS]; uint8_t lane[ST_MUT_SOPS]; uint16_t n,at; } st_mut_sound_t;   /* lane: the drum | first << 7 */
 static st_mut_rhythm_t st_mut_r[2] __attribute__((section(".pool")));
 static st_mut_sound_t st_mut_s[2] __attribute__((section(".pool")));
-static uint32_t st_mut_buf[96] __attribute__((section(".pool")));
+static uint32_t st_mut_buf[256] __attribute__((section(".pool")));
 static uint32_t st_mut_nbuf;
 static void stattic_dr_hist_clear(void)
 {
@@ -45,8 +45,8 @@ static void st_op_apply(stattic_snapshot_t *x,const uint32_t *o,int fwd)
 /* the group's ops (words a .. a+n) onto x: forward in order, back in reverse */
 static void st_group_apply(stattic_snapshot_t *x,const uint32_t *a,uint32_t n,int fwd)
 {
-    uint16_t at[96];uint32_t k=0;
-    for(uint32_t i=0;i<n&&k<96u;i+=st_op_words(a[i]))at[k++]=(uint16_t)i;
+    static uint16_t at[256] __attribute__((section(".pool")));uint32_t k=0;
+    for(uint32_t i=0;i<n&&k<256u;i+=st_op_words(a[i]))at[k++]=(uint16_t)i;
     if(fwd)for(uint32_t i=0;i<k;i++)st_op_apply(x,a+at[i],1);
     else while(k)st_op_apply(x,a+at[--k],0);
 }
