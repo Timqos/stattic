@@ -178,7 +178,11 @@ static uint32_t stattic_dr_mutate(stattic_snapshot_t *x,uint32_t knob,int32_t tu
         st_mut_s_room(h,lanes);
         for(uint32_t j=0;j<lanes;j++){
             uint32_t l;do l=snow_int(r,0,15);while(!((set>>l)&1u)||((used>>l)&1u));used|=1u<<l;
-            uint32_t o=x->dna[l],g=stattic_dna_mutate(o,1u+strong,r);
+            uint32_t o=x->dna[l],g=o;
+            for(uint32_t t=0;t<8u;t++){                 /* (two steps may cancel; never a silent or blaring one) */
+                uint32_t m=stattic_dna_mutate(o,2u+strong,r);int32_t lv=m==o?0:stattic_dna_level(l,m);
+                if(m!=o&&lv>=-24&&lv<=18){g=m;break;}
+            }
             if(g==o)continue;
             x->dna[l]=g;h->old[h->n]=o;h->nw[h->n]=g;h->lane[h->n]=(uint8_t)(l|(done?0u:0x80u));h->n++;done++;
         }

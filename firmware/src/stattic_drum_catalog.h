@@ -8,6 +8,6 @@ enum { ST_ROLE_KICK, ST_ROLE_SNARE, ST_ROLE_HAT, ST_ROLE_PERC };
 static const uint8_t ST_LANE_CATEGORY[16]={0,3,1,3,1,3,2,2,3,2,3,3,3,3,3,3};   /* (the lanes' roles) */
 #define ST_WHITE_LANES 0x5AD5u                     /* lanes 0 2 4 6 7 9 11 12 14 */
 #define ST_BLACK_LANES 0xA52Au                     /* lanes 1 3 5 8 10 13 15 */
-static uint32_t stattic_drum_dna[16]={0x0A0F4321u,0x2B1C5E07u,0x11223344u,0x6A5B3C2Du,0x0F1E2D3Cu,0x7C2A9E15u,
-    0x13579BDFu,0x2468ACE0u,0x5D3B1F97u,0x0BADF00Du,0x3C6E9A1Bu,0x48D15A2Fu,0x1F2E3D4Cu,0x6B7A8C9Du,0x2C4D6E8Fu,0x59E3A7C1u};
+static uint32_t stattic_drum_dna[16]={0x5CFD4986u,0xCC302883u,0x12F2AB34u,0xA50A5B08u,0x57929609u,0x4A5EE027u,0xA23358BAu,0xC808FF7Au,
+    0x47876E05u,0xE211F643u,0x548A5D6Fu,0x93FDFE91u,0x3B91EECDu,0xA2894000u,0x15605180u,0x9AF2AFF5u};   /* (as drawn at boot) */
 static uint8_t stattic_user_catalog[4];

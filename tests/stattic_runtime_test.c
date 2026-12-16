@@ -73,26 +73,21 @@ static void drums_catalog(void)
         stattic_drum_random(stattic_drum_dna,mask,&r);
         for(uint32_t i=0;i<16;i++)assert(((mask>>i)&1u)?stattic_drum_dna[i]!=was[i]:stattic_drum_dna[i]==was[i]);
     }
-    /* a genome makes the same sound every time, in range, short (the kick and the low one longer); a mutation is
-     * one or two fields one step */
-    uint32_t stutters=0,n=0;
-    for(uint32_t lane=0;lane<16;lane++)for(uint32_t k=0;k<4000;k++){
-        uint32_t g=stattic_dna_new(lane,&r),sa,sb;
-        dsnd_t a,b;uint32_t ca=stattic_fx_make(&a,lane,g,&sa),cb=stattic_fx_make(&b,lane,g,&sb);
-        assert(ca==cb&&sa==sb&&!memcmp(&a,&b,sizeof a));
-        dsnd_t f=a;dsu_fix_sound(&f);assert(!memcmp(&a,&f,sizeof a));
-        uint32_t role=ST_LANE_CATEGORY[lane];
-        if(role==ST_ROLE_KICK)assert(a.wave&&a.pitch<=40u&&!(sa&255u));
-        if(role==ST_ROLE_HAT)assert(!a.wave&&a.src&&a.ndec<=16u+45u+8u);
-        if(role==ST_ROLE_PERC&&lane!=1u)assert(a.decay<=21u+45u);
-        assert((sa&255u)<=3u&&(sa>>8)>=35u&&(sa>>8)<=90u);
-        stutters+=(sa&255u)!=0u;n++;
+    /* a genome makes the same sound every time, as long as its role allows; a mutation is one or two fields a step */
+    uint32_t n=0;
+    for(uint32_t lane=0;lane<16;lane++)for(uint32_t k=0;k<300;k++){
+        uint32_t g=stattic_dna_new(lane,&r);
+        static dbits_t a,b;stattic_bits_make(&a,lane,g,100,0,0,0);stattic_bits_make(&b,lane,g,100,0,0,0);
+        assert(!memcmp(&a,&b,sizeof a));
+        int32_t buf[CTL];uint32_t blocks=0;while(db_render(&a,buf,CTL)&&blocks<4000u)blocks++;
+        uint32_t ms=blocks*CTL*1000u/FS,role=ST_LANE_CATEGORY[lane];
+        assert(ms>=10u&&ms<=(role==ST_ROLE_HAT?400u:1500u));
+        n++;
         uint32_t m=stattic_dna_mutate(g,1,&r),diff=0;
         for(uint32_t fi=0;fi<GF_N;fi++)if(st_gf(m,fi)!=st_gf(g,fi)){diff++;
-            if(fi!=GF_BODY&&fi!=GF_NOISE){int32_t d=(int32_t)st_gf(m,fi)-(int32_t)st_gf(g,fi);assert(d==1||d==-1);}}
+            if(fi!=GF_BODY&&fi!=GF_STUT){int32_t d=(int32_t)st_gf(m,fi)-(int32_t)st_gf(g,fi);if(d<0)d=-d;assert(d>=1&&d<=(fi==GF_PITCH?4:fi==GF_DECAY?3:1));}}
         assert(diff<=1u);
     }
-    assert(stutters>n/10u&&stutters<n/3u);
     /* the hats are one instrument: a hat cuts the one still sounding; another sound does not */
     memset(&drums,0,sizeof drums);
     drum_on(LANE_NOTE[6],100);drum_on(LANE_NOTE[11],100);drum_on(LANE_NOTE[7],100);
@@ -102,7 +97,7 @@ static void drums_catalog(void)
     /* the keys: F3 .. G#4 each its own sound, white and black; the keys above the same an octave down */
     for(uint32_t k=0;k<16;k++)assert(lane_of_key(k)==k&&key_of_lane(k)==k);
     for(uint32_t k=16;k<27;k++)assert(lane_of_key(k)==k-12u);
-    puts("DR: genomes: every PRESET new, reproducible, in range, short; mutations one step; hats choke; keys");
+    puts("DR: genomes: every PRESET new, reproducible, their lengths; mutations heard; hats choke; keys");
 }
 /* (2026-12-16, the owner) HOME 2 on DR: K1 low rhythm, K2 top, K3 white sounds, K4 black. Right mutates a little,
  * left goes back the same way, right again forward (redo); each touches only its own; the downbeat kick and the

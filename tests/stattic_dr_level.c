@@ -2,10 +2,11 @@
 /* (2026-12-16) STATTIC DR loudness: random genomes on every lane, one hit at velocity 110 through the DR mix, the
  * loudest 10 ms RMS; an additive fit (role + body + noise + crush + decay + filter + lane) to the loudness the drums
  * had (kick -12, snare -17.5, hat -21, percussion -17.5 dB), a dB or so up (the sounds are shorter). With FIT=1 writes firmware/src/stattic_dr_trim.h,
- * else prints the spread per role:
+ * else prints the spread per role; with MID=1 the middles for stattic_drum_select.c ST_DR_MID:
  *   cc -O2 -w -fwrapv -Ibuild/gen -Ifirmware/src -Ifirmware/hal tests/stattic_dr_level.c -lm -lpthread -o drl
  *   FIT=1 ./drl > firmware/src/stattic_dr_trim.h */
 #define STATTIC_RUNTIME_HARNESS_ONLY
+#define ST_DR_LEVEL_FREE 1                     /* (every draw: the fit sees them all) */
 #include "stattic_runtime_test.c"
 #include <math.h>
 static float meas(void)
@@ -46,6 +47,16 @@ int main(void)
             drum_on(LANE_NOTE[l], 110);
             L[l][k] = meas();
         }
+    if (getenv("MID")) {
+        printf("static const int16_t ST_DR_MID[5]={");
+        for (uint32_t k = 0; k < 5u; k++) {
+            double sum = 0; uint32_t n = 0;
+            for (uint32_t l = 0; l < 16; l++) if ((l == 1u ? 4u : ST_LANE_CATEGORY[l]) == k)
+                for (uint32_t i = 0; i < NS; i++) { sum += stattic_dna_level(l, G[l][i]) + ST_DR_MID[k]; n++; }
+            printf("%d%s", (int)lrint(sum / n), k < 4 ? "," : "};\n");
+        }
+        return 0;
+    }
     if (!getenv("FIT")) {
         for (uint32_t role = 0; role < 4; role++) {
             double s = 0, s2 = 0, lo = 99, hi = -99; uint32_t n = 0;

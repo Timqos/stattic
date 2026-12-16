@@ -291,11 +291,7 @@ static void st_dr_motif(uint8_t *m,uint32_t n,uint32_t cat,uint32_t *r)
 static void stattic_dr_keys(stattic_pattern_t *p,uint32_t len,uint32_t cat,uint32_t *r)
 {
     cat&=3u;
-    if(cat==0u){
-        for(uint32_t s=0;s<len;s++)if(dstep_has(&p->drum[s],0)&&s%16u&&dstep_lvl(&p->drum[s],0)==LV_GHOST&&
-            !dstep_has(&p->drum[s],1)&&snow_prob(r,30)){dstep_clr(&p->drum[s],0);dstep_set(&p->drum[s],1,LV_SOFT,0);}
-        return;
-    }
+    if(cat==0u||cat==3u)return;                        /* (2026-12-16, the owner: the rhythm as it was: kick, percussion as made) */
     if(cat==1u){
         for(uint32_t s=0;s<len;s++){
             uint32_t best=4u,lv=0,rt=0;

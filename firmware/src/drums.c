@@ -307,16 +307,14 @@ static void __attribute__((noinline)) drum_synth_on(uint32_t note, uint32_t vel,
 }
 #if FELUCCA_STATTIC
 /* (2026-11-09, the owner) STATTIC DR: a synthesised drum, the lane's sound made from its genome (2026-12-16:
- * stattic_fx_make), shaped by HOME DR K3 BEND and K4 LENGTH (64: as made) and a little different every hit (a few
- * cents and the click). Each voice keeps its sound: its dsv_t points at it. The hats (B3 C4 D4) are one instrument:
+ * the bit formulas, stattic_bits_make), shaped by HOME DR K3 BEND and K4 LENGTH (64: as made) and a few cents
+ * different every hit. The hats (B3 C4 D4) are one instrument:
  * a hat cuts the one still sounding */
-static dsnd_t stattic_micro_snd[NDRUM];
 static uint32_t stattic_micro_jit = 0x2545f491u;
 static void __attribute__((noinline)) stattic_micro_on(uint32_t lane, uint32_t note, uint32_t vel)
 {
     voice_t *v;
-    uint32_t i, crush, x, stut;
-    dsnd_t *d;
+    uint32_t i, x;
     int32_t bend = stattic_drum_macro(TDRUM, 2) - 64, len = stattic_drum_macro(TDRUM, 3) - 64, tune16;
     if (ST_LANE_CATEGORY[lane & 15u] == ST_ROLE_HAT)   /* the hat choke */
         for (i = 0; i < NDRUM; i++)
@@ -333,24 +331,13 @@ static void __attribute__((noinline)) stattic_micro_on(uint32_t lane, uint32_t n
     v->active = 1;
     v->s[7] = 0;
     v->age = ++drums.age;
-    drums.synth[i] = 1;
+    drums.synth[i] = 2;                             /* (2026-12-16: the bit formulas, stattic_bits.c) */
     drums.kit[i] = (uint8_t)DRUM_STATTIC;
-    d = &stattic_micro_snd[i];
-    crush = stattic_fx_make(d, lane, stattic_drum_dna[lane & 15u], &stut);
-    d->decay = (uint8_t)clamp((int32_t)d->decay + len / 3, 0, 127);
-    d->ndec = (uint8_t)clamp((int32_t)d->ndec + len / 3, 0, 127);
-    if (bend > 0 && d->wave)
-        d->bend = (uint8_t)clamp((int32_t)d->bend + bend / 3, 0, 96);
-    else if (bend < 0)
-        d->bend = (uint8_t)((int32_t)d->bend * (64 + bend) / 64);
     x = stattic_micro_jit;
     x ^= x << 13; x ^= x >> 17; x ^= x << 5;
     stattic_micro_jit = x;
     tune16 = drum_tune[lane & 15u] * 16 + (int32_t)(x % 5u) - 2;
-    d->click = (uint8_t)clamp((int32_t)d->click * (int32_t)(12u + (x >> 8) % 9u) / 16, 0, 127);
-    ds_on_one(&drums.ds[i], d, 0, crush, note, vel, tune16, (uint32_t)(drum_dec[lane & 15u] + 4));
-    if (stut & 255u)                                /* (its stutter: ~45-90 ms apart, each softer) */
-        ds_stutter(&drums.ds[i], stut & 255u, (stut >> 8) * (FS / 1000u), 150u);
+    stattic_bits_make(&stattic_bits[i], lane, stattic_drum_dna[lane & 15u], vel, tune16, bend, len);
 }
 #endif
 /* the editor's audition (editor_dsyn.c DSYN_PLAY): queued, played by the audio ISR (drum_audition_poll) */
@@ -503,7 +490,11 @@ static inline void drums_mix(int32_t *ml, int32_t *mr, int32_t *rev, int32_t *dl
         uint32_t m = n < CTL ? n : CTL;             /* (the mix runs in blocks of CTL) */
         if (!v->active || !drums.synth[k])
             continue;
+#if FELUCCA_STATTIC
+        if (drums.synth[k] == 2u ? !db_render(&stattic_bits[k], ds_buf, m) : !ds_render(&drums.ds[k], ds_buf, m))
+#else
         if (!ds_render(&drums.ds[k], ds_buf, m))
+#endif
             v->active = 0;
         for (i = 0; i < m; i++) {
             int32_t s = mulq15(ds_buf[i], mulq15(lvl, 32767 - drums.a0 - (((drums.a1 - drums.a0) * (int32_t)i) >> CTL_LOG2)));

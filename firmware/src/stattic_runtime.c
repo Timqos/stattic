@@ -108,6 +108,7 @@ static void stattic_sy_boot_sound(void)
     memcpy(p,trk[1].p,sizeof p);snow_design_section(&trk[1],6,FAM_EDIT,own,p);memcpy(trk[1].p,p,sizeof p);
     memcpy(p,trk[2].p,sizeof p);snow_design_section(&trk[2],5,FAM_EDIT,own,p);memcpy(trk[2].p,p,sizeof p);   /* (CH: a family too) */
     trk[2].p[P_ED_FX]=(int16_t)clamp(trk[2].p[P_ED_FX]+stattic_ch_trim(trk[2].p)+stattic_space_trim(trk[2].p),-64,63);
+    {uint32_t r=0x5eed2026u;stattic_drum_random(stattic_drum_dna,0xFFFFu,&r);}   /* (2026-12-16: DR's first kit, drawn as every kit) */
 }
 static void stattic_capture(uint32_t k,stattic_snapshot_t *s)
 {
