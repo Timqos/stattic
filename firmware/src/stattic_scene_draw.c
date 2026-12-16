@@ -64,7 +64,7 @@ static void stattic_scene_draw(int32_t top,int32_t bottom,uint16_t white,uint16_
         }
     }
     {   /* the moon: a crescent */
-        int32_t mx=36,my=3;uint16_t c=swap16(SC_RGB(246,236,190)),s=swap16(SC_RGB(200,190,150));
+        int32_t mx=36,my=6;uint16_t c=swap16(SC_RGB(246,236,190)),s=swap16(SC_RGB(200,190,150));
         for(int32_t r=-4;r<=4;r++)for(int32_t q=-4;q<=4;q++){
             if(r*r+q*q>17)continue;
             int32_t dx=q+2,in=dx*dx+(r+1)*(r+1)<=11;if(in)continue;

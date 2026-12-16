@@ -107,6 +107,7 @@ static void stattic_home_input(uint32_t *pressed)
                 if(fast_n[knob]>=4){stattic_dr_turn=3;fast_n[knob]=0;}
             }
             if(k==TRK_DRUM&&knob<2u)stattic_dr_rtm_ms=fm1_ms|1u;   /* (the header shows the rhythm's number a while) */
+            if(k!=TRK_DRUM){stattic_part_knob_ms[k%NTRK]=fm1_ms|1u;stattic_part_knob[k%NTRK]=(uint8_t)knob;}   /* (its code a while) */
             stattic_prepare_scope(k,knob);stattic_dr_turn=0;
         }
         else if(stattic_home_page==2u){

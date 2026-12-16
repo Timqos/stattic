@@ -41,7 +41,33 @@ static uint32_t stattic_pending_solo_bits(void) { return stattic_ms_pending?song
 /* (2026-12-16, the owner: "the digits must run with the knob, not jump to the number") DR's name in the header:
  * BITS and four hex digits of its sounds' genomes, or, a while after K1 / K2 turned, RTM and four of the rhythm
  * (the one waiting for its bar); each digit rolls, a step every 30 ms, to the number it is to show */
-static uint16_t st_name_shown;static uint8_t st_name_mode;static uint32_t st_name_ms;
+static uint16_t st_name_shown[NTRK];static uint8_t st_name_mode[NTRK];static uint32_t st_name_ms[NTRK];
+/* (2026-12-16 14:49, the owner: "not preset names: codes that change as the knobs turn, on every channel, just for
+ * the look") BS, SY, CH: SND and four hex digits of the sound, or, a while after a GEN knob turned, that knob's
+ * own (K1 SEQ: the pattern, K2 SND, K3 LFO, K4 FX), the change waiting for its bar counted already */
+static uint32_t stattic_part_knob_ms[NTRK];static uint8_t stattic_part_knob[NTRK];
+/* the header's code: prefix, then want's four hex digits, each rolling a step every 30 ms towards it */
+static void st_code_roll(uint32_t k,uint32_t mode,uint16_t want,const char *w,char *b)
+{
+    k%=NTRK;
+    if(st_name_mode[k]!=mode){st_name_mode[k]=(uint8_t)mode;st_name_shown[k]=(uint16_t)(want^0x9696u);}
+    if(st_name_shown[k]!=want){
+        if(fm1_ms-st_name_ms[k]>=30u){
+            st_name_ms[k]=fm1_ms;
+            for(uint32_t i=0;i<16u;i+=4u)if(((st_name_shown[k]^want)>>i)&15u)
+                st_name_shown[k]=(uint16_t)((st_name_shown[k]&~(15u<<i))|((((st_name_shown[k]>>i)+1u)&15u)<<i));
+        }
+        stattic_ui_dirty=1;                             /* (rolling: drawn again) */
+    }
+    static const char hex[]="0123456789ABCDEF";
+    uint32_t n=0;
+    while(w[n]){b[n]=w[n];n++;}
+    for(uint32_t i=0;i<4u;i++)b[n+i]=hex[(st_name_shown[k]>>(12u-4u*i))&15u];
+    b[n+4u]=0;
+}
+/* (2026-12-16, the owner: "the digits must run with the knob, not jump to the number") DR's name in the header:
+ * BITS and four hex digits of its sounds' genomes, or, a while after K1 / K2 turned, RTM and four of the rhythm
+ * (the one waiting for its bar) */
 static void stattic_drum_kit_name(char *b)
 {
     uint32_t h=0x811c9dc5u,rtm=stattic_dr_rtm_ms&&fm1_ms-stattic_dr_rtm_ms<1800u;
@@ -50,27 +76,24 @@ static void stattic_drum_kit_name(char *b)
         const dstep_t *d=q->armed&&(q->what&ST_CHANGE_PATTERN)?q->value.pattern.drum:TDRUM->dstep;
         for(uint32_t s=0;s<NSTEP;s++)h=st_mix32(h^dstep_mask(&d[s])^s<<16);
     }else for(uint32_t c=0;c<12u;c++)h=st_mix32(h^stattic_drum_dna[c]);
-    uint16_t want=(uint16_t)h;
-    if(st_name_mode!=rtm){st_name_mode=(uint8_t)rtm;st_name_shown=(uint16_t)(want^0x9696u);}
-    if(st_name_shown!=want){
-        if(fm1_ms-st_name_ms>=30u){
-            st_name_ms=fm1_ms;
-            for(uint32_t i=0;i<16u;i+=4u)if(((st_name_shown^want)>>i)&15u)
-                st_name_shown=(uint16_t)((st_name_shown&~(15u<<i))|((((st_name_shown>>i)+1u)&15u)<<i));
-        }
-        stattic_ui_dirty=1;                             /* (rolling: drawn again) */
-    }
-    static const char hex[]="0123456789ABCDEF";
-    const char *w=rtm?"RTM ":"BITS ";uint32_t n=0;
-    while(w[n]){b[n]=w[n];n++;}
-    for(uint32_t i=0;i<4u;i++)b[n+i]=hex[(st_name_shown>>(12u-4u*i))&15u];
-    b[n+4u]=0;
+    st_code_roll(TRK_DRUM,rtm,(uint16_t)h,rtm?"RTM ":"BITS ",b);
+}
+static void stattic_part_code(const track_t *t,char *b)
+{
+    uint32_t k=(uint32_t)(t-trk)%NTRK,h=0x811c9dc5u,knob=fm1_ms-stattic_part_knob_ms[k]<1800u&&stattic_part_knob_ms[k]?stattic_part_knob[k]&3u:1u;
+    const stattic_change_t *q=&stattic_change[k];
+    const int16_t *p=q->armed?q->value.p:t->p;
+    static const char *const pre[4]={"SEQ ","SND ","LFO ","FX "};
+    if(knob==0u){
+        const step_t *st=q->armed&&(q->what&ST_CHANGE_PATTERN)?q->value.pattern.step:t->step;
+        for(uint32_t s=0;s<NSTEP;s++)h=st_mix32(h^((uint32_t)st[s].note[0]|(uint32_t)st[s].time<<8|(uint32_t)st[s].n<<12)^s<<20);
+    }else for(uint32_t id=0;id<P_COUNT;id++)h=st_mix32(h^(uint32_t)(uint16_t)p[id]^id<<16^knob<<28);
+    st_code_roll(k,knob,(uint16_t)h,pre[knob],b);
 }
 static void stattic_sound_name(const track_t *t,char *b)
 {
     if(is_drum(t)){stattic_drum_kit_name(b);return;}   /* (2026-12-16: BITS and its genomes' hex) */
-    if(t==&trk[1]){int32_t f=t->p[SN_RATIO3]-100;str_cpy(b,f>=0&&f<12?ST_SY_NAMES[f]:"PERCUSSION",20);return;}   /* (2026-12-13) SY */
-    if(t==&trk[2]){int32_t f=t->p[SN_RATIO3]-100;if(f>=0&&f<16){str_cpy(b,ST_CH_NAMES[f],20);return;}}   /* (2026-12-13) CH */
+    if(t>=trk&&t<trk+NPART){stattic_part_code(t,b);return;}   /* (2026-12-16 14:49: BS, SY, CH a rolling code) */
     if(t->user&&up_used(t->user-1u)){up_name(t->user-1u,b);return;}
     const engine_t *e=ENGINES[t->eng_req%NENGINES];str_cpy(b,e->presets[t->preset%e->npresets].name,20);
 }
