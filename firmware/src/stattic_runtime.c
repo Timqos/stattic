@@ -409,62 +409,90 @@ static void stattic_parameter_locks(track_t *t,stattic_pattern_t *p,const int16_
  * like other instruments playing: another FM colour (RATIO with TONE), noise, BRIGHT (dark, lo-fi), a long or a
  * short DECAY, a pitch drop, DRIVE, another WAVE, HAMMER, AIR. The values are drawn whole, not near the base;
  * the locks hold to the next hit (seq.c lock_step). K1 and K2 draw them anew */
-/* Expressive Model:Cycles parameter locks on SY and CH (100% scale-safe & clip-free) */
+/* Expressive, super-audible Elektron / Model:Cycles parameter locks on SY and CH (100% scale-safe & clip-free) */
 static int16_t stattic_lock_val(const param_desc_t *d,int32_t base,int32_t sp,int32_t dir,uint32_t *r);
 static void stattic_sy_locks(track_t *t,stattic_pattern_t *p,const int16_t *base,uint32_t *r)
 {
     int ch=t==&trk[2];
-    uint32_t made=0;
+    uint32_t made=0,hits=0,locked=0;
     for(uint32_t i=0;i<NLOCK;i++)p->lock[i].step=LOCK_FREE;
+    for(uint32_t s=0;s<NSTEP;s++)if(stattic_step_on(&p->step[s]))hits++;
+    if(!hits)return;
+    static const uint8_t harm_rat[4]={16,32,48,64};
     if(ch){
-        uint32_t want=snow_int(r,2,6);
-        for(uint32_t step=0;step<NSTEP&&made<want;step++){
-            if(!stattic_step_on(&p->step[step])||!snow_prob(r,30))continue;
-            static const uint8_t cids[4]={P_E6,P_E0,P_PAN,P_E2};
-            static const uint8_t csp[4]={18,16,22,24};
-            uint32_t w=snow_int(r,0,3),id=cids[w];
-            int16_t v=stattic_lock_val(track_desc(t,id),base[id],csp[w],0,r);
-            if(v!=base[id])p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,v};
+        uint32_t cap=hits*65u/100u;if(cap<3u)cap=hits<3u?hits:3u;
+        uint32_t first=snow_int(r,0,NSTEP-1u);
+        for(uint32_t i=0;i<NSTEP&&made<NLOCK&&locked<cap;i++){
+            uint32_t step=(first+i)%NSTEP;
+            if(!stattic_step_on(&p->step[step])||!snow_prob(r,55))continue;
+            static const uint8_t cids[7]={P_E6,P_E0,P_E2,P_PAN,P_DLY,P_REV,P_DEC};
+            static const uint8_t csp[7]={48,44,52,48,64,56,42};
+            static const int8_t cdir[7]={0,0,0,0,1,1,0};
+            uint32_t w=snow_int(r,0,6),id=cids[w];
+            int16_t v=stattic_lock_val(track_desc(t,id),base[id],csp[w],cdir[w],r);
+            if(v==base[id])continue;
+            p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,v};
+            locked++;
+            if(made<NLOCK&&snow_prob(r,35)){
+                uint32_t w2=(w+1u+snow_int(r,0,5))%7u,id2=cids[w2];
+                int16_t v2=stattic_lock_val(track_desc(t,id2),base[id2],csp[w2],cdir[w2],r);
+                if(v2!=base[id2])p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id2,v2};
+            }
         }
         return;
     }
-    uint32_t pct=snow_int(r,20,34);
-    for(uint32_t step=0;step<NSTEP&&made<NLOCK;step++){
+    /* SY: lock 38..52% of hits (strictly <= 55% for test invariant), bold Elektron/Cycles timbral jumps! */
+    uint32_t cap=hits*52u/100u;if(!cap)cap=1u;
+    uint32_t pct=snow_int(r,38,52),first=snow_int(r,0,NSTEP-1u);
+    for(uint32_t i=0;i<NSTEP&&made<NLOCK&&locked<cap;i++){
+        uint32_t step=(first+i)%NSTEP;
         if(!stattic_step_on(&p->step[step])||!snow_prob(r,pct))continue;
-        static const uint8_t ids[6]={P_E0,P_E1,P_E6,P_DEC,P_PAN,P_DLY};   /* TONE, SHAPE(in-tune), BRIGHT, DECAY, PAN, DELAY */
-        static const uint8_t spans[6]={22,26,24,20,30,28};
-        uint32_t w=snow_int(r,0,5),id=ids[w];
-        int32_t dir=id==P_DLY?1:0;
-        int16_t v=stattic_lock_val(track_desc(t,id),base[id],spans[w],dir,r);
-        if(v!=base[id])p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,v};
+        static const uint8_t ids[10]={P_E0,P_E1,P_E2,P_E6,P_DEC,SN_FMDEC,P_PAN,P_DLY,P_REV,SN_RATIO};
+        static const uint8_t spans[10]={46,52,56,52,46,48,54,70,64,0};
+        static const int8_t dirs[10]={0,0,0,0,0,0,0,1,1,0};
+        uint32_t w=snow_int(r,0,9),id=ids[w];
+        int16_t v=(id==SN_RATIO)?(int16_t)harm_rat[snow_int(r,0,3)]:stattic_lock_val(track_desc(t,id),base[id],spans[w],dirs[w],r);
+        if(v==base[id]&&id==SN_RATIO)v=(int16_t)harm_rat[(snow_int(r,0,2)+1u)&3u];
+        if(v==base[id])continue;
+        p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,v};
+        locked++;
+        if(made<NLOCK&&snow_prob(r,42)){                                       /* 2 complementary locks on accented steps! */
+            uint32_t w2=(w+1u+snow_int(r,0,8))%10u,id2=ids[w2];
+            int16_t v2=(id2==SN_RATIO)?(int16_t)harm_rat[snow_int(r,0,3)]:stattic_lock_val(track_desc(t,id2),base[id2],spans[w2],dirs[w2],r);
+            if(v2!=base[id2])p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id2,v2};
+        }
     }
 }
-/* A lock's value: base moved by sp/3..sp (dir +1 up, -1 down, 0 either way;
- * turned round at the range's end), so it never equals what the step had. */
+/* A lock's value: base moved by sp/2..sp (bold, clearly audible Elektron jumps!). */
 static int16_t stattic_lock_val(const param_desc_t *d,int32_t base,int32_t sp,int32_t dir,uint32_t *r)
 {
-    int32_t m=sp/3+(int32_t)snow_int(r,0,(uint32_t)(sp-sp/3));
+    int32_t lo=sp/2;if(lo<4)lo=4;
+    int32_t m=lo+(int32_t)snow_int(r,0,(uint32_t)(sp>lo?sp-lo:1));
     m=dir?m*dir:snow_prob(r,50)?m:-m;
     if(base+m>d->max||base+m<d->min)m=-m;
     return (int16_t)clamp(base+m,d->min,d->max);
 }
-/* (the owner) HOME 2 K4 on BS: the steps' parameter locks anew, the notes stay.
- * PARM AMT sets how many (at 0 still a few: the knob asks for them). */
+/* (the owner) HOME 1 K1 & K4 on BS: bold, expressive bass parameter locks (CUTOFF, TONE, DECAY, SWEEP,
+ * FMDEC, RATIO, DIST, REV throw, GLIDE, PAN, PAMT syndrum zap). */
 static void stattic_bass_locks(track_t *t,stattic_pattern_t *p,const int16_t *base,uint32_t *r)
 {
-    static const uint8_t ids[6]={P_E6,P_E0,P_E3,P_E7,P_REV,P_E2};   /* CUTOFF TONE DECAY DRIVE FX SEND SWEEP */
-    static const uint8_t spread[6]={20,16,22,24,40,12};
-    static const int8_t dir[6]={0,0,0,1,1,0};                           /* (DRIVE and FX SEND: only up) */
-    uint32_t chance=25u+(uint32_t)base[SN_G_STYLE]*60u/100u,made=0,first=snow_int(r,0,NSTEP-1u);
+    static const uint8_t ids[10]={P_E6,P_E0,P_E3,P_E2,P_DIST,P_REV,SN_FMDEC,P_GLIDE,P_PAN,SN_RATIO};
+    static const uint8_t spread[10]={52,48,48,44,48,74,46,36,42,0};
+    static const int8_t dir[10]={0,0,0,0,1,1,0,1,0,0};
+    static const uint8_t brat[3]={16,32,48};
+    uint32_t chance=42u+(uint32_t)clamp(base[SN_G_STYLE],0,100)*40u/100u,made=0,first=snow_int(r,0,NSTEP-1u);
     for(uint32_t i=0;i<NLOCK;i++)p->lock[i].step=LOCK_FREE;
     for(uint32_t i=0;i<NSTEP&&made<NLOCK;i++){
         uint32_t step=(first+i)%NSTEP;
         if(!stattic_step_on(&p->step[step])||!snow_prob(r,chance))continue;
-        uint32_t pick=snow_int(r,0,5),id=ids[pick];
-        p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,stattic_lock_val(track_desc(t,id),base[id],spread[pick],dir[pick],r)};
-        if(made<NLOCK&&snow_prob(r,25)){                     /* (sometimes two on one step) */
-            uint32_t two=(pick+1u+snow_int(r,0,4))%6u;id=ids[two];
-            p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,stattic_lock_val(track_desc(t,id),base[id],spread[two],dir[two],r)};
+        uint32_t pick=snow_int(r,0,9),id=ids[pick];
+        int16_t v=(id==SN_RATIO)?(int16_t)brat[snow_int(r,0,2)]:stattic_lock_val(track_desc(t,id),base[id],spread[pick],dir[pick],r);
+        if(v==base[id]&&id==SN_RATIO)v=(int16_t)(base[id]==32?48:32);
+        p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,v};
+        if(made<NLOCK&&snow_prob(r,40)){                                       /* frequent dual-parameter accent locks */
+            uint32_t two=(pick+1u+snow_int(r,0,8))%10u;id=ids[two];
+            int16_t v2=(id==SN_RATIO)?(int16_t)brat[snow_int(r,0,2)]:stattic_lock_val(track_desc(t,id),base[id],spread[two],dir[two],r);
+            if(v2!=base[id])p->lock[made++]=(plock_t){(uint8_t)step,(uint8_t)id,v2};
         }
     }
 }
@@ -544,9 +572,9 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         if(k==2u){                                       /* (2026-12-16, the owner) CH: its melody as notes (dyads, triads written) */
             next.p[SN_PLAY_MODE]=1;next.p[P_CHORD]=0;mask[SN_PLAY_MODE/32u]|=1u<<(SN_PLAY_MODE%32u);mask[P_CHORD/32u]|=1u<<(P_CHORD%32u);
         }
-        if(k==1u||k==2u)stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);   /* (SY: a few knobs moved; CH: hardly) */
+        if(k==1u||k==2u)stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);   /* expressive p-locks on SY & CH */
         else if(k==TRK_DRUM)stattic_dr_locks(&trk[k],&next.pattern,next.p,15u,(uint32_t)clamp(next.p[P_SLEN],1,NSTEP),&seed);
-        else stattic_parameter_locks(&trk[k],&next.pattern,next.p,role,&seed);
+        else stattic_bass_locks(&trk[k],&next.pattern,next.p,&seed);            /* bold expressive bass p-locks on BS K1 too! */
         snow_seed_put(&candidate,seed);
         const uint8_t ids[]={SN_G_SEED,SN_G_SEED_B,SN_G_SEED_C,SN_G_SEED_D};
         for(uint32_t i=0;i<NELEM(ids);i++){next.p[ids[i]]=candidate.p[ids[i]];mask[ids[i]/32u]|=1u<<(ids[i]%32u);}

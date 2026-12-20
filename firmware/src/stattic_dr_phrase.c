@@ -223,30 +223,33 @@ static uint32_t stattic_dr_cats(const dstep_t *d)
     return c;
 }
 
-/* Expressive Model:Cycles DR p-locks: TONE/FILTER (P_E1), PITCH SWEEP (P_E3), DECAY (P_E4), PAN (stereo ticks!) */
+/* Expressive, bold Elektron/Model:Cycles DR step parameter locks (never P_E2 drive!) */
 static plock_t stattic_dr_lock_make(const track_t *t,const int16_t *base,uint32_t step,uint32_t cat,uint32_t *r)
 {
     uint32_t x=snow_int(r,0,99);
-    uint32_t id=cat==0u?(x<55u?P_E4:P_E3):
-                cat==2u?(x<45u?P_PAN:x<78u?P_E4:P_E1):
-                x<35u?P_E3:x<68u?P_E4:x<86u?P_PAN:P_E1;
-    int32_t sp=id==P_PAN?30:id==P_E4?32:id==P_E1?36:26;
-    int32_t dir=id==P_E1?-1:0;
+    uint32_t id=cat==0u?(x<45u?P_E4:x<82u?P_E3:P_E1):
+                cat==1u?(x<28u?P_E1:x<54u?P_E4:x<78u?P_REV:P_E3):
+                cat==2u?(x<38u?P_PAN:x<70u?P_E4:x<88u?P_E1:P_TFLT):
+                (x<26u?P_E3:x<52u?P_E4:x<74u?P_PAN:x<88u?P_REV:P_E1);
+    int32_t sp=id==P_PAN?54:id==P_E4?48:id==P_E1?56:id==P_REV?70:id==P_TFLT?40:44;
+    int32_t dir=id==P_E1?-1:id==P_REV?1:0;
     return (plock_t){(uint8_t)step,(uint8_t)id,stattic_lock_val(track_desc(t,id),base[id],sp,dir,r)};
 }
 
 static void stattic_dr_locks(const track_t *t,stattic_pattern_t *p,const int16_t *base,uint32_t which,uint32_t len,uint32_t *r)
 {
-    uint32_t chance=(uint32_t)clamp(base[SN_G_STYLE],0,100)*44u/100u;
+    uint32_t style=(uint32_t)clamp(base[SN_G_STYLE],0,100);
+    uint32_t chance=style?(32u+style*48u/100u):0u;                   /* bold ~51% at default 40, up to 80% */
     for(uint32_t i=0;i<NLOCK;i++){
         plock_t *l=&p->lock[i];
         if(l->step<NSTEP&&((stattic_dr_cats(&p->drum[l->step])&which)||l->step>=len))l->step=LOCK_FREE;
     }
+    if(!chance)return;
     for(uint32_t s=0;s<len;s++){
         uint32_t c=stattic_dr_cats(&p->drum[s])&which;
         if(!c||!snow_prob(r,chance))continue;
         uint32_t cat=0;while(!((c>>cat)&1u))cat++;
-        if(cat&&snow_prob(r,24)){                                    /* clean x2 micro-ratchet on hat/snare/perc, never kick */
+        if(cat&&snow_prob(r,20)){                                    /* clean x2 micro-ratchet on hat/snare/perc, never kick */
             for(uint32_t l=0;l<16u;l++)if(ST_LANE_CATEGORY[l]==cat&&dstep_has(&p->drum[s],l)){
                 dstep_set(&p->drum[s],l,dstep_lvl(&p->drum[s],l),1);break;
             }
@@ -258,5 +261,13 @@ static void stattic_dr_locks(const track_t *t,stattic_pattern_t *p,const int16_t
         while(slot<NLOCK&&p->lock[slot].step!=LOCK_FREE)slot++;
         if(slot==NLOCK)break;
         p->lock[slot]=stattic_dr_lock_make(t,base,s,cat,r);
+        if(cat&&snow_prob(r,30)){                                    /* dual p-lock on accented snare/perc hits */
+            uint32_t slot2=slot+1u;
+            while(slot2<NLOCK&&p->lock[slot2].step!=LOCK_FREE)slot2++;
+            if(slot2<NLOCK){
+                plock_t l2=stattic_dr_lock_make(t,base,s,cat,r);
+                if(l2.param!=p->lock[slot].param)p->lock[slot2]=l2;
+            }
+        }
     }
 }

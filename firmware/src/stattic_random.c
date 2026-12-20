@@ -514,48 +514,51 @@ static void snow_design_section(track_t *t,uint32_t channel,uint32_t family,uint
         if(family==FAM_LFO)snow_design_lfo(channel,&r,next);
         else{
             snow_design_fx(channel,&r,next);
-            /* Clean Model:Cycles spatial FX scenes (K4): lush Reverb, rhythmic stereo Delay, gentle Chorus.
-             * Strictly gain-staged: zero bitcrush overload, zero reverb/delay clipping! */
+            /* Deep, lush Model:Cycles / Boards of Canada spatial FX scenes on SY & CH (K4): up to 80% wet! */
             if(t==&trk[1]||t==&trk[2]){
                 uint32_t sc=(uint32_t)ss_range(&r,0,7);
                 next[SN_BMIX]=0;next[P_DIST]=0;next[P_IMIX]=0;next[P_SLCR]=0;next[P_DKSRC]=0;
-                next[SN_TMIX]=0;next[SN_TDRIVE]=12;next[SN_TTONE]=90;next[SN_TWOW]=5;next[SN_TFLUT]=2;
-                next[SN_DSYNC]=ss_range(&r,5,8);next[SN_DCOLOR]=ss_range(&r,56,102);next[SN_DWIDTH]=ss_range(&r,76,124);
-                next[SN_RTYPE]=ss_chance(&r,75)?ss_range(&r,1,2):0;next[SN_RDAMP]=ss_range(&r,28,66);
+                next[SN_TMIX]=0;next[SN_TDRIVE]=16;next[SN_TTONE]=86;next[SN_TWOW]=8;next[SN_TFLUT]=4;
+                next[SN_DSYNC]=ss_range(&r,5,8);next[SN_DCOLOR]=ss_range(&r,54,104);next[SN_DWIDTH]=ss_range(&r,82,127);
+                next[SN_RTYPE]=ss_chance(&r,75)?ss_range(&r,1,2):0;next[SN_RDAMP]=ss_range(&r,24,62);
                 switch(sc){
-                case 0:                                              /* SPACIOUS HALL */
-                    next[P_REV]=ss_range(&r,56,78);next[SN_RSIZE]=ss_range(&r,90,114);next[SN_RPRE]=ss_range(&r,12,32);
-                    next[P_DLY]=ss_range(&r,14,32);next[SN_DFB]=ss_range(&r,26,46);next[P_CHOR]=ss_range(&r,12,34);
+                case 0:                                              /* DEEP CATHEDRAL HALL (up to 80% REV) */
+                    next[P_REV]=ss_range(&r,72,102);next[SN_RSIZE]=ss_range(&r,96,122);next[SN_RPRE]=ss_range(&r,14,34);
+                    next[P_DLY]=ss_range(&r,30,64);next[SN_DFB]=ss_range(&r,38,66);next[P_CHOR]=ss_range(&r,24,58);
                     break;
-                case 1:                                              /* PING-PONG 8TH */
-                    next[P_DLY]=ss_range(&r,44,68);next[SN_DSYNC]=ss_chance(&r,50)?6:7;next[SN_DFB]=ss_range(&r,42,64);
-                    next[SN_DWIDTH]=ss_range(&r,108,127);next[P_REV]=ss_range(&r,24,48);next[SN_RSIZE]=ss_range(&r,64,92);
-                    next[P_CHOR]=ss_range(&r,0,18);
+                case 1:                                              /* PING-PONG DUB ECHO (up to 80% DLY) */
+                    next[P_DLY]=ss_range(&r,70,102);next[SN_DSYNC]=ss_chance(&r,50)?6:7;next[SN_DFB]=ss_range(&r,58,86);
+                    next[SN_DWIDTH]=ss_range(&r,112,127);next[P_REV]=ss_range(&r,38,76);next[SN_RSIZE]=ss_range(&r,74,104);
+                    next[P_CHOR]=ss_range(&r,12,44);
                     break;
-                case 2:                                              /* DOTTED CYCLES ECHO */
-                    next[P_DLY]=ss_range(&r,48,70);next[SN_DSYNC]=ss_chance(&r,50)?7:8;next[SN_DFB]=ss_range(&r,46,66);
-                    next[SN_DCOLOR]=ss_range(&r,42,76);next[P_REV]=ss_range(&r,30,54);next[SN_RSIZE]=ss_range(&r,72,98);
+                case 2:                                              /* DOTTED CYCLES ECHO (up to 80% DLY+REV) */
+                    next[P_DLY]=ss_range(&r,72,102);next[SN_DSYNC]=ss_chance(&r,50)?7:8;next[SN_DFB]=ss_range(&r,60,84);
+                    next[SN_DCOLOR]=ss_range(&r,46,82);next[P_REV]=ss_range(&r,52,88);next[SN_RSIZE]=ss_range(&r,82,110);
+                    next[P_CHOR]=ss_range(&r,18,52);
                     break;
-                case 3:                                              /* LUSH PLATE */
-                    next[P_REV]=ss_range(&r,52,74);next[SN_RTYPE]=2;next[SN_RSIZE]=ss_range(&r,84,110);
-                    next[SN_RDAMP]=ss_range(&r,20,48);next[P_DLY]=ss_range(&r,18,40);next[P_CHOR]=ss_range(&r,16,38);
+                case 3:                                              /* SHIMMERING PLATE (up to 80% REV+CHOR) */
+                    next[P_REV]=ss_range(&r,70,102);next[SN_RTYPE]=2;next[SN_RSIZE]=ss_range(&r,92,120);
+                    next[SN_RDAMP]=ss_range(&r,18,46);next[P_DLY]=ss_range(&r,36,74);next[SN_DFB]=ss_range(&r,44,72);
+                    next[P_CHOR]=ss_range(&r,38,80);
                     break;
-                case 4:                                              /* CHORUS SPACE */
-                    next[P_CHOR]=ss_range(&r,46,74);next[SN_CRATE]=ss_range(&r,10,32);next[SN_CDEPTH]=ss_range(&r,40,76);
-                    next[SN_CFB]=ss_range(&r,0,18);next[P_REV]=ss_range(&r,36,60);next[P_DLY]=ss_range(&r,12,34);
+                case 4:                                              /* LUSH CHORUS CLOUD (up to 80% CHOR+REV) */
+                    next[P_CHOR]=ss_range(&r,68,102);next[SN_CRATE]=ss_range(&r,12,38);next[SN_CDEPTH]=ss_range(&r,54,96);
+                    next[SN_CFB]=ss_range(&r,10,36);next[P_REV]=ss_range(&r,54,92);next[P_DLY]=ss_range(&r,28,64);
                     break;
-                case 5:                                              /* WARM TAPE ECHO */
-                    next[SN_TMIX]=ss_range(&r,18,38);next[SN_TDRIVE]=ss_range(&r,8,20);next[SN_TWOW]=ss_range(&r,6,16);
-                    next[SN_TFLUT]=ss_range(&r,2,7);next[P_DLY]=ss_range(&r,40,64);next[SN_DFB]=ss_range(&r,40,60);
-                    next[P_REV]=ss_range(&r,28,52);
+                case 5:                                              /* WARM TAPE DUB (up to 78% TAPE+DLY) */
+                    next[SN_TMIX]=ss_range(&r,54,98);next[SN_TDRIVE]=ss_range(&r,14,34);next[SN_TTONE]=ss_range(&r,66,96);
+                    next[SN_TWOW]=ss_range(&r,10,28);next[SN_TFLUT]=ss_range(&r,4,14);
+                    next[P_DLY]=ss_range(&r,62,96);next[SN_DFB]=ss_range(&r,56,82);next[P_REV]=ss_range(&r,46,84);
                     break;
-                case 6:                                              /* CONTINUUM BLOOM */
-                    next[P_REV]=ss_range(&r,62,82);next[SN_RSIZE]=ss_range(&r,98,116);next[SN_RDAMP]=ss_range(&r,22,46);
-                    next[P_DLY]=ss_range(&r,32,54);next[SN_DFB]=ss_range(&r,44,62);next[P_CHOR]=ss_range(&r,20,42);
+                case 6:                                              /* CONTINUUM BLOOM (deep 80% ambient wash) */
+                    next[P_REV]=ss_range(&r,78,102);next[SN_RSIZE]=ss_range(&r,104,124);next[SN_RDAMP]=ss_range(&r,18,42);
+                    next[P_DLY]=ss_range(&r,54,92);next[SN_DFB]=ss_range(&r,56,80);next[P_CHOR]=ss_range(&r,42,84);
+                    next[SN_TMIX]=ss_range(&r,24,62);
                     break;
-                default:                                             /* INTIMATE DRY ROOM */
-                    next[P_REV]=ss_range(&r,16,36);next[SN_RTYPE]=0;next[SN_RSIZE]=ss_range(&r,42,68);
-                    next[P_DLY]=ss_range(&r,10,28);next[SN_DFB]=ss_range(&r,20,40);next[P_CHOR]=ss_range(&r,0,22);
+                default:                                             /* TIGHT DUB ROOM + TAPE (up to 65%) */
+                    next[P_REV]=ss_range(&r,34,68);next[SN_RTYPE]=0;next[SN_RSIZE]=ss_range(&r,54,84);
+                    next[P_DLY]=ss_range(&r,44,82);next[SN_DFB]=ss_range(&r,42,70);next[P_CHOR]=ss_range(&r,18,56);
+                    next[SN_TMIX]=ss_range(&r,30,72);
                     break;
                 }
             }else if(t==TDRUM){                                      /* DR shared space: tight clean room + subtle air */

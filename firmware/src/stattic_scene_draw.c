@@ -647,17 +647,56 @@ static UI_SMALL void sc_vis_gen_full(const track_t *t, uint32_t ak, uint16_t acc
         sc_px_text(X + 4, Y + 122, wn[wave % 6u], SC_AMBER, 2, 2, 5);
         char rb[12]; str_cpy(rb, "RT:", sizeof rb); fmt_int(rb + 3, rate);
         sc_px_text_r(X + W - 4, Y + 122, rb, T_TEXT, 2, 2, 7);
-    } else { /* GEN FX / LOCKS: 4 GIANT Chunky FX Towers */
-        static const char *const nm[4] = {"DL", "RV", "CH", "DS"};
-        int32_t vals[4] = {t->p[P_DLY], t->p[P_REV], t->p[P_CHOR], t->p[P_DIST]};
-        uint16_t cols[4] = {acc, SC_MINT, SC_CYAN, SC_CORAL};
-        sc_px_text(X + 4, Y + 4, t == &trk[0] ? "P-LOCKS" : "FX RACK", acc, 2, 2, 8);
+    } else if (t == &trk[0]) { /* BS K4 = G/LCK: GIANT 16-step Chunky P-Lock Automation Screen! */
+        uint32_t now = sc_step_now(t), bar = (now >> 4) & 3u, ph = now & 15u, total = 0;
+        int pend = stattic_change[0].armed && (stattic_change[0].what & ST_CHANGE_PATTERN);
+        const plock_t *lks = pend ? stattic_change[0].value.pattern.lock : t->lock;
+        uint8_t cnt[16] = {0}, val[16] = {0}, ptype[16] = {0};
+        for (uint32_t i = 0; i < NLOCK; i++) {
+            if (lks[i].step >= NSTEP) continue;
+            total++;
+            if ((lks[i].step >> 4) == bar) {
+                uint32_t s = lks[i].step & 15u;
+                cnt[s]++;
+                val[s] = (uint8_t)clamp(lks[i].val < 0 ? -lks[i].val * 2 : lks[i].val, 24, 127);
+                uint32_t pm = lks[i].param;
+                ptype[s] = (pm == P_REV || pm == P_GLIDE) ? 2u : (pm == P_DIST || pm == P_E2) ? 3u : (pm == P_E3 || pm == SN_RATIO) ? 1u : 0u;
+            }
+        }
+        static const uint16_t pcols[4] = {SC_CYAN, SC_AMBER, SC_MINT, SC_CORAL};
+        sc_px_text(X + 4, Y + 4, "BS P-LOCKS", acc, 2, 2, 10);
+        for (uint32_t s = 0; s < 16u; s++) {
+            int32_t sx = X + 4 + (int32_t)s * 13;
+            int play = song.playing && s == ph;
+            cv_frame(sx, Y + 28, 11, 82, play ? T_TEXT : SC_DIM);
+            if (cnt[s]) {
+                int32_t bh = clamp((int32_t)val[s] * 74 / 127, 16, 74);
+                uint16_t col = play ? T_TEXT : pcols[ptype[s] & 3u];
+                cv_rect(sx + 2, Y + 108 - bh, 7, bh, col);
+                if (cnt[s] > 1u) cv_rect(sx + 2, Y + 108 - bh, 7, 4, T_TEXT);
+            }
+            if (play) cv_rect(sx + 2, Y + 113, 7, 4, T_TEXT);
+        }
+        char b[16]; str_cpy(b, "B", sizeof b); fmt_int(b + 1, (int32_t)bar + 1);
+        str_cpy(b + str_len(b), " LKS:", sizeof b - str_len(b)); fmt_int(b + str_len(b), (int32_t)total);
+        sc_px_text(X + 4, Y + 122, b, T_TEXT, 2, 2, 12);
+    } else { /* SY / CH K4 = G/FX: 4 GIANT Chunky FX Towers (DL / RV / CH / TP, up to 80%, instant preview!) */
+        uint32_t tk = (uint32_t)(t - trk);
+        int pend = tk < NTRK && stattic_change[tk].armed && (stattic_change[tk].what & ST_CHANGE_SOUND);
+        const int16_t *pp = pend ? stattic_change[tk].value.p : t->p;
+        static const char *const nm[4] = {"DL", "RV", "CH", "TP"};
+        int32_t vals[4] = {pp[P_DLY], pp[P_REV], pp[P_CHOR], pp[SN_TMIX]};
+        uint16_t cols[4] = {acc, SC_MINT, SC_CYAN, SC_AMBER};
+        sc_px_text(X + 4, Y + 4, "FX RACK", acc, 2, 2, 8);
         for (uint32_t m = 0; m < 4u; m++) {
             int32_t bx = X + 6 + (int32_t)m * 52;
-            int32_t h = clamp(vals[m] * 86 / 127, 6, 86);
-            cv_frame(bx, Y + 28, 46, 90, vals[m] > 0 ? cols[m] : SC_DIM);
-            for (int32_t s = 0; s < h; s += 8) cv_rect(bx + 6, Y + 114 - s, 34, 5, cols[m]);
-            sc_px_text_c(bx + 23, Y + 122, nm[m], T_TEXT, 2, 2, 2);
+            int32_t pct = clamp(vals[m] * 100 / 127, 0, 100);
+            int32_t h = clamp(pct * 76 / 100, 4, 76);
+            cv_frame(bx, Y + 28, 46, 82, pct > 0 ? cols[m] : SC_DIM);
+            for (int32_t s = 0; s < h; s += 8) cv_rect(bx + 6, Y + 106 - s, 34, 5, cols[m]);
+            char pb[6]; fmt_int(pb, pct);
+            sc_px_text_c(bx + 23, Y + 32, pb, T_TEXT, 2, 2, 3);
+            sc_px_text_c(bx + 23, Y + 116, nm[m], cols[m], 2, 2, 2);
         }
     }
 }
