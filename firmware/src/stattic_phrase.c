@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * Model:Cycles / epow6oow Generative Phrase, Harmony & Melody Engine for STATTIC.
- * 100% root-anchored and scale-size-aware across all 35 scales & 12 roots.
- * CH, BS, and SY interlock on a shared 4-bar chord progression with zero semitone rubs.
+ * Model:Cycles / epow6oow IDM & Braindance Harmony, Bass & Melody Engine for STATTIC.
+ * Inspired by Autechre, Boards of Canada, Aphex Twin (SAW), Rei Harakami & Cycles-core.
+ * 100% root-anchored & scale-size-aware across all 35 scales & 12 roots; zero Latin-pop cliches.
  * Runs in the main loop; only bounded state copies disable IRQs. */
 static int8_t stattic_phrase_micro[NSTEP];
 #define NUDGE_MIN MICRO_MIN
@@ -24,7 +24,6 @@ static uint32_t amb_n(const track_t *t)
 }
 static int32_t amb_mod(int32_t d,int32_t n){d%=n;return d<0?d+n:d;}
 
-/* Nearest note in scale_mask(t) at or below note */
 static int32_t scale_snap(const track_t *t,int32_t note)
 {
     uint32_t mask=scale_mask(t)&0xFFFu;
@@ -37,20 +36,18 @@ static int32_t scale_snap(const track_t *t,int32_t note)
     return note;
 }
 
-/* True tonic base note for a track: ALWAYS pitch class P_ROOT in the track's ideal octave.
- * Fixes the legacy SN_G_BASE=60 bug where non-C keys shifted degree 0 off the tonic! */
+/* True tonic base note for a track: ALWAYS pitch class P_ROOT in the track's ideal octave */
 static int32_t st_root_base(const track_t *t,uint32_t channel)
 {
     int32_t root=(t->p[P_ROOT]%12+12)%12;
     int32_t oct_shift=(t->p[SN_G_BASE]-60)/12;
-    int32_t oct=channel==6u?5:4;                                     /* SY: C4..B4 (60..71); BS/CH: C3..B3 (48..59) */
+    int32_t oct=channel==6u?5:4;
     int32_t note=(oct+oct_shift)*12+root;
-    if(channel==6u&&note>72)note-=12;                                /* keep high roots (G#..B) singing, not shrill */
-    if(channel==5u&&note>57)note-=12;                                /* keep CH warm in middle register */
+    if(channel==6u&&note>72)note-=12;
+    if(channel==5u&&note>57)note-=12;
     return clamp(note,24,96);
 }
 
-/* Step along scale_mask(t) by `degree` steps from `base` (exact for any scale size 1..12) */
 static int32_t snow_degree(const track_t *t,int32_t base,int32_t degree)
 {
     uint32_t mask=scale_mask(t)&0xFFFu;
@@ -66,7 +63,6 @@ static int32_t snow_degree(const track_t *t,int32_t base,int32_t degree)
     return clamp(valid,0,127);
 }
 
-/* Scale degree of MIDI note relative to P_ROOT (in octaves from base_root) */
 static int32_t amb_deg_from(const track_t *t,int32_t base,int32_t note)
 {
     uint32_t mask=scale_mask(t)&0xFFFu;
@@ -86,7 +82,6 @@ static const step_t *amb_part(uint32_t k)
     return q->armed&&(q->what&ST_CHANGE_PATTERN)?q->value.pattern.step:trk[k].step;
 }
 
-/* Scale degrees (mod n) sounding in bar b of part s, and its lowest degree */
 static int amb_bar(const track_t *t,int32_t base,const step_t *s,uint32_t b,uint32_t blen,uint32_t *dm,int32_t *low)
 {
     uint32_t start=b*blen,n=amb_n(t),got=0;int32_t first=999;*dm=0;*low=999;
@@ -111,7 +106,6 @@ static int amb_bar(const track_t *t,int32_t base,const step_t *s,uint32_t b,uint
 
 static uint16_t amb_pc(const track_t *t,int32_t base,int32_t d){return (uint16_t)(1u<<(snow_degree(t,base,d)%12));}
 
-/* Pitch classes sounding in bar b of part s */
 static uint16_t amb_pcs(const step_t *s,uint32_t b,uint32_t blen)
 {
     uint32_t start=b*blen;uint16_t m=0;if(start>=NSTEP)return 0;
@@ -123,7 +117,6 @@ static uint16_t amb_pcs(const step_t *s,uint32_t b,uint32_t blen)
     return m;
 }
 
-/* True if pitch class `a` clashes by a minor second (1 semitone) with any pitch in `ctx` */
 static int amb_rubs(uint16_t a,uint16_t ctx)
 {
     if(a&ctx)return 0;
@@ -131,36 +124,31 @@ static int amb_rubs(uint16_t a,uint16_t ctx)
     return (near&ctx)!=0;
 }
 
-/* Scale-size-aware consonant chord builder!
- * Works for 5-note (pentatonic/Hirajoshi/Insen), 6-note (blues/whole), 7-note (modes), 8+ note (dim/Messiaen).
- * Returns 3 scale-degree offsets in `out[0..2]` (out[0] = r). */
+/* Warp / Boards of Canada / Aphex melancholic chord voicings (sus2, min7/maj7 drop-5, open 5th+9th, triads).
+ * 100% scale-size-aware across 5-, 6-, 7-, and 8+ note scales! */
 static void st_chord_tones(const track_t *t,int32_t base,int32_t r,int32_t *out,uint32_t colour)
 {
     int32_t n=(int32_t)amb_n(t);
     out[0]=r;
     if(n==7){
-        /* Classic diatonic: triad (0,2,4), sus2 (0,1,4), sus4 (0,3,4), or open 7th drop-5 (0,2,6) */
-        if(colour==1u){out[1]=r+1;out[2]=r+4;}
-        else if(colour==2u){out[1]=r+3;out[2]=r+4;}
-        else if(colour==3u){out[1]=r+2;out[2]=r+6;}
+        if(colour==1u){out[1]=r+1;out[2]=r+4;}                       /* nostalgic sus2 */
+        else if(colour==2u){out[1]=r+2;out[2]=r+6;}                  /* dreamy min7 / maj7 (drop-5) */
+        else if(colour==3u){out[1]=r+4;out[2]=r+8;}                  /* open 5th + 9th (Aphex SAW / BoC!) */
         else{out[1]=r+2;out[2]=r+4;}
-        /* Avoid harsh minor-2nd internal rub on sus/7th voicings */
         int32_t n0=snow_degree(t,base,out[0]),n1=snow_degree(t,base,out[1]),n2=snow_degree(t,base,out[2]);
         if(n1-n0==1||n2-n1==1||(n2-n0)%12==11){out[1]=r+2;out[2]=r+4;}
     }else if(n==5){
-        /* Pentatonic / Japanese 5-note scales: lush open voicings (avoid semitone clusters!) */
         out[1]=r+(colour==1u?1:2);
         out[2]=r+(colour==2u?4:3);
         int32_t n0=snow_degree(t,base,out[0]),n1=snow_degree(t,base,out[1]),n2=snow_degree(t,base,out[2]);
         if(n1-n0==1)out[1]=r+2;
         if(n2-n1==1)out[2]=r+4;
     }else{
-        /* 6, 8, 9, 10, 12-note scales: pick most consonant 3rd/4th (3..5 semi) and 5th/6th (7..9 semi) */
         int32_t n0=snow_degree(t,base,r),b1=r+1,b2=r+2,s1=99,s2=99;
         for(int32_t d=1;d<n;d++){
             int32_t iv=snow_degree(t,base,r+d)-n0;
-            int32_t e1=iv==4?0:iv==3?1:iv==5?2:iv==2?4:20;
-            int32_t e2=iv==7?0:iv==8?2:iv==9?2:iv==10?3:iv==5?4:20;
+            int32_t e1=iv==3?0:iv==4?1:iv==5?2:iv==2?3:20;
+            int32_t e2=iv==7?0:iv==10?1:iv==9?2:iv==8?3:iv==5?4:20;
             if(e1<s1){s1=e1;b1=r+d;}
             if(e2<s2&&r+d!=b1){s2=e2;b2=r+d;}
         }
@@ -174,7 +162,6 @@ static uint16_t st_chord_pc(const track_t *t,int32_t base,int32_t r)
     return (uint16_t)(amb_pc(t,base,c[0])|amb_pc(t,base,c[1])|amb_pc(t,base,c[2]));
 }
 
-/* Detect the chord root degree from sounding degrees `dm` for any scale size `n` */
 static int32_t amb_root(const track_t *t,int32_t base,uint32_t dm,int32_t low)
 {
     int32_t n=(int32_t)amb_n(t),best=amb_mod(low,n),score=-1;
@@ -186,7 +173,6 @@ static int32_t amb_root(const track_t *t,int32_t base,uint32_t dm,int32_t low)
     return best;
 }
 
-/* Snap any note that rubs by 1 semitone against `ctx` to the nearest consonant chord tone */
 static int32_t amb_fit(const track_t *t,int32_t base,int32_t d,int32_t r,uint16_t ctx)
 {
     int32_t n=(int32_t)amb_n(t);
@@ -201,33 +187,31 @@ static int32_t amb_fit(const track_t *t,int32_t base,int32_t d,int32_t r,uint16_
     return best;
 }
 
-/* 14 Emotional Model:Cycles / epow6oow 4-bar chord progressions, mapped cleanly to any scale size n */
+/* Melancholic, nostalgic, hypnotic Warp / Boards of Canada / Aphex / epow6oow progressions */
 static void st_progression(const track_t *t,int32_t *h,uint32_t bars,uint32_t *rng)
 {
-    /* Normalized 7-step harmonic archetypes (mapped proportionally to n for 5/6/8+ note scales) */
-    static const uint8_t P7[14][4]={
-        {0,5,2,6},{0,3,5,4},{0,4,5,3},{0,6,5,6},{1,4,0,5},{0,2,3,5},{0,3,1,4},
-        {0,0,5,3},{0,4,5,2},{0,2,5,3},{0,3,0,4},{0,5,3,4},{0,0,3,3},{0,5,0,6}
+    static const uint8_t P7[12][4]={
+        {0,0,5,5},{0,5,3,3},{0,3,5,4},{0,6,5,6},{0,2,5,3},{0,0,3,5},
+        {0,5,2,6},{0,4,5,3},{1,4,0,5},{0,3,0,5},{0,5,0,6},{0,0,6,5}
     };
     static const uint8_t P5[8][4]={
-        {0,3,2,4},{0,2,3,4},{0,0,3,2},{0,4,3,2},{0,2,0,3},{0,3,4,0},{0,1,3,2},{0,0,2,4}
+        {0,0,3,3},{0,3,2,4},{0,2,3,4},{0,4,3,2},{0,0,2,3},{0,3,0,4},{0,2,0,3},{0,1,3,2}
     };
     int32_t n=(int32_t)amb_n(t);
     if(n==5){
         uint32_t pick=snow_int(rng,0,7);
         for(uint32_t b=0;b<bars;b++)h[b]=P5[pick][b&3u];
     }else if(n==7){
-        uint32_t pick=snow_int(rng,0,13);
+        uint32_t pick=snow_int(rng,0,11);
         int32_t base=st_root_base(t,5u);
         for(uint32_t b=0;b<bars;b++){
             int32_t r=P7[pick][b&3u];
-            /* Avoid diminished triad (root -> 5th == 6 semitones): substitute tonic or IV */
             int32_t iv5=snow_degree(t,base,r+4)-snow_degree(t,base,r);
             if(iv5==6)r=(b&1u)?3:0;
             h[b]=r;
         }
     }else{
-        uint32_t pick=snow_int(rng,0,13);
+        uint32_t pick=snow_int(rng,0,11);
         for(uint32_t b=0;b<bars;b++)h[b]=(int32_t)((uint32_t)P7[pick][b&3u]*(uint32_t)n/7u)%n;
     }
 }
@@ -236,33 +220,33 @@ static uint8_t stattic_amb_lead;
 static void amb_note(step_t *s,uint32_t vel){*s=(step_t){.time=ST_NOTE,.n=1,.vel=(uint8_t)vel};}
 
 /* ============================================================================
- * CH (Track 2): Model:Cycles CHORD — 8 musical playing manners with voice leading
+ * CH (Track 2): Warm Nostalgic IDM / BoC / Aphex SAW / Dub-Techno Chords
+ * ZERO Latin-pop stabs! Hazy sustains, asymmetric bar-crossing changes, dub hits,
+ * delicate Rei Harakami broken voicings, and polymetric 7-step drifts.
  * ============================================================================ */
 static void st_gen_ch(track_t *t,step_t *out,uint32_t len,uint32_t density,const int32_t *harm,const uint16_t *ctx,uint32_t *rng)
 {
     uint32_t blen=len>=16u?16u:len,bars=len/blen;if(!bars)bars=1u;if(bars>4u)bars=4u;
     int32_t n=(int32_t)amb_n(t),base=st_root_base(t,5u);
-    /* Pick one of 8 Model:Cycles chord manners based on density + seed */
     uint32_t style;
-    if(density<30u)style=snow_prob(rng,50)?5u:snow_prob(rng,60)?0u:4u;
-    else if(density>70u)style=snow_prob(rng,40)?1u:snow_prob(rng,50)?2u:snow_prob(rng,50)?3u:6u;
+    if(density<30u)style=snow_prob(rng,60)?0u:snow_prob(rng,50)?1u:3u;
+    else if(density>72u)style=snow_prob(rng,45)?4u:snow_prob(rng,50)?5u:6u;
     else style=snow_int(rng,0,7);
 
-    uint32_t colour=snow_prob(rng,55)?0u:snow_int(rng,1,3);
+    /* Favor nostalgic BoC/SAW colours (sus2, 7th, open 5+9) 70% of the time */
+    uint32_t colour=snow_prob(rng,70)?snow_int(rng,1,3):0u;
     int32_t last[3]={0,2,4};uint32_t lastn=0;
     uint8_t short_bar[4]={0,0,0,0};
-    uint32_t stab_pat=snow_int(rng,0,3);
+    uint32_t poly_len=snow_prob(rng,55)?7u:5u;
 
     for(uint32_t b=0;b<bars;b++){
         step_t *bar=out+b*blen;
         uint32_t st=style;
-        if(b==2u&&bars==4u&&snow_prob(rng,35)&&harm[2]==harm[0]){
+        if(b==2u&&bars==4u&&snow_prob(rng,30)&&harm[2]==harm[0]){
             memcpy(bar,out,blen*sizeof *out);short_bar[b]=short_bar[0];continue;
         }
-        if(b&&snow_prob(rng,16)&&style!=5u)st=snow_int(rng,0,7);
         int32_t r=harm[b],c[3];
         st_chord_tones(t,base,r,c,colour);
-        /* Voice-leading: choose inversion with smallest movement from previous bar's chord */
         int32_t best[3]={c[0],c[1],c[2]},bestcost=1<<30;
         for(uint32_t inv=0;inv<3u;inv++){
             int32_t v[3],cost=0;
@@ -275,14 +259,12 @@ static void st_gen_ch(track_t *t,step_t *out,uint32_t len,uint32_t density,const
             cost+=(int32_t)snow_int(rng,0,2);
             if(cost<bestcost){bestcost=cost;memcpy(best,v,sizeof v);}
         }
-        /* Keep chord notes ascending and avoid rubbing against BS */
         for(uint32_t k=0;k<3u;k++)best[k]=amb_fit(t,base,best[k],r,ctx[b]);
         for(uint32_t a=1;a<3u;a++)for(uint32_t j=a;j>0&&best[j-1u]>best[j];j--){int32_t tmp=best[j];best[j]=best[j-1u];best[j-1u]=tmp;}
         memcpy(last,best,sizeof last);lastn=3u;
 
         uint8_t notes[3];
         for(uint32_t k=0;k<3u;k++)notes[k]=(uint8_t)snow_degree(t,base,best[k]);
-        /* Deduplicate if scale snapping collapsed two tones */
         uint32_t m=1u;
         if(notes[1]!=notes[0])notes[m++]=notes[1];
         if(notes[2]!=notes[0]&&notes[2]!=notes[1])notes[m++]=notes[2];
@@ -292,79 +274,71 @@ static void st_gen_ch(track_t *t,step_t *out,uint32_t len,uint32_t density,const
             for(uint32_t q_=0;q_<(cnt_);q_++)bar[p_].note[q_]=notes[q_];}}while(0)
 
         switch(st){
-        case 0:                                                      /* SUSTAINED VOICE-LED CHORD */
-            CH_PUT(0,snow_int(rng,64,86),m);
-            if(blen>10u&&snow_prob(rng,30))CH_PUT(snow_prob(rng,65)?8u:10u,snow_int(rng,48,68),m);
+        case 0:                                                      /* 2-BAR CONTINUUM DRIFT */
+            if((b&1u)&&harm[b]==harm[b-1u])break;
+            CH_PUT(0,snow_int(rng,56,78),m);
             break;
-        case 1:{                                                     /* SUNDAE BOUNCY STABS (epow6oow signature!) */
-            static const uint8_t pats[4][4]={{0,6,10,14},{0,3,8,14},{0,6,12,255},{0,3,10,255}};
-            for(uint32_t i=0;i<4u&&pats[stab_pat][i]<blen;i++){
-                if(i>1u&&snow_prob(rng,30))continue;
-                CH_PUT(pats[stab_pat][i],i==0u?snow_int(rng,74,94):snow_int(rng,50,74),m);
+        case 1:                                                      /* 1-BAR SUSTAINED WARM PAD */
+            CH_PUT(0,snow_int(rng,60,82),m);
+            if(blen>12u&&snow_prob(rng,25))CH_PUT(12,snow_int(rng,44,62),m);
+            break;
+        case 2:{                                                     /* ASYMMETRIC BAR-CROSSING CHORDS (BoC/Autechre) */
+            if(b==0u)CH_PUT(0,snow_int(rng,62,82),m);
+            else if(b==1u)CH_PUT(snow_prob(rng,55)?6u:10u,snow_int(rng,52,74),m);
+            else if(b==2u)CH_PUT(snow_prob(rng,55)?0u:4u,snow_int(rng,58,78),m);
+            else CH_PUT(snow_prob(rng,50)?8u:12u,snow_int(rng,48,68),m);
+            break;}
+        case 3:{                                                     /* SPARSE DUB / MINIMAL FM CHORD (echo space) */
+            uint32_t at=b==0u?0u:(snow_prob(rng,50)?10u:snow_prob(rng,50)?6u:12u);
+            CH_PUT(at,snow_int(rng,64,86),m);
+            short_bar[b]=1;
+            break;}
+        case 4:{                                                     /* REI HARAKAMI DELICATE BROKEN VOICING */
+            static const uint8_t pos[4]={0,3,7,12};
+            for(uint32_t i=0;i<4u&&pos[i]<blen;i++){
+                if(i>0&&snow_prob(rng,28))continue;
+                amb_note(&bar[pos[i]],i==0u?snow_int(rng,66,84):snow_int(rng,44,68));
+                bar[pos[i]].note[0]=notes[i%m];
+            }
+            break;}
+        case 5:{                                                     /* POLYMETRIC 5/7-STEP FLOATING CELL */
+            for(uint32_t i=0;i<blen;i++){
+                uint32_t gs=b*blen+i;
+                if((gs%poly_len)==0u){
+                    CH_PUT(i,i==0u?snow_int(rng,64,84):snow_int(rng,46,68),(gs/poly_len)%2u?m:(m>=2u?2u:1u));
+                }
             }
             short_bar[b]=1;
             break;}
-        case 2:{                                                     /* BROKEN HARP / KALIMBA CHORD ARP */
-            uint32_t step=snow_prob(rng,65)?2u:1u;
-            for(uint32_t i=0;i*step<blen;i++){
-                if(i>0&&snow_prob(rng,18))continue;
-                uint32_t idx=i%(m*2u);if(idx>=m)idx=m-1u-(idx-m);
-                amb_note(&bar[i*step],i%4u==0u?snow_int(rng,70,88):snow_int(rng,46,68));
-                bar[i*step].note[0]=notes[idx];
-            }
-            short_bar[b]=1;
-            break;}
-        case 3:                                                      /* FLOATING DOTTED CHORD PULSE (3/16 or 6/16) */
-            for(uint32_t p=0;p<blen;p+=(snow_prob(rng,50)?3u:6u)){
-                CH_PUT(p,p==0u?snow_int(rng,72,90):snow_int(rng,48,70),m);
-            }
-            short_bar[b]=1;
-            break;
-        case 4:                                                      /* CALL & RESPONSE (full chord -> airy upper dyad) */
-            CH_PUT(0,snow_int(rng,68,88),m);
+        case 6:                                                      /* BREATHING HALF-BAR PULSE */
+            CH_PUT(0,snow_int(rng,62,82),m);
             if(blen>10u){
-                uint32_t at=snow_prob(rng,55)?10u:12u;
-                bar[at]=(step_t){.time=ST_NOTE,.n=(uint8_t)(m>=2u?2u:1u),.vel=(uint8_t)snow_int(rng,46,66)};
+                uint32_t at=snow_prob(rng,55)?10u:8u;
+                bar[at]=(step_t){.time=ST_NOTE,.n=(uint8_t)(m>=2u?2u:1u),.vel=(uint8_t)snow_int(rng,42,62)};
                 bar[at].note[0]=notes[m>=2u?1u:0u];
                 if(m>=2u)bar[at].note[1]=notes[m-1u];
             }
             break;
-        case 5:                                                      /* 2-BAR CONTINUUM SWELL */
-            if((b&1u)&&harm[b]==harm[b-1u])break;
-            CH_PUT(0,snow_int(rng,60,80),m);
-            break;
-        case 6:                                                      /* PULSING 8TH / QUARTER FM EP */
-            for(uint32_t p=0;p<blen;p+=4u){
-                CH_PUT(p,p==0u?snow_int(rng,74,92):snow_int(rng,52,72),m);
-                if(p+2u<blen&&snow_prob(rng,35))CH_PUT(p+2u,snow_int(rng,38,56),m>=2u?2u:1u);
-            }
-            short_bar[b]=1;
-            break;
-        default:{                                                    /* OPEN DYAD + MOVING TOP VOICE */
+        default:{                                                    /* NOSTALGIC OPEN FIFTHS + SLOW TOP DRIFT */
             uint32_t dn=m>=2u?2u:1u;
-            CH_PUT(0,snow_int(rng,64,84),dn);
+            CH_PUT(0,snow_int(rng,58,78),dn);
             if(blen>12u){
-                uint32_t at=snow_prob(rng,50)?6u:8u;
-                amb_note(&bar[at],snow_int(rng,52,72));
-                bar[at].note[0]=(uint8_t)snow_degree(t,base,best[2]+(snow_prob(rng,50)?1:0));
-                if(snow_prob(rng,55)){
-                    amb_note(&bar[12],snow_int(rng,46,66));
-                    bar[12].note[0]=notes[m-1u];
-                }
+                uint32_t at=snow_prob(rng,50)?7u:11u;
+                amb_note(&bar[at],snow_int(rng,46,66));
+                bar[at].note[0]=notes[m-1u];
             }
             break;}
         }
 #undef CH_PUT
     }
-    /* Ensure at least one note in bar 0 and hold/tie appropriately */
     if(out[0].time!=ST_NOTE){
-        int32_t c[3];st_chord_tones(t,base,harm[0],c,0);
-        out[0]=(step_t){.time=ST_NOTE,.n=3,.vel=74};
+        int32_t c[3];st_chord_tones(t,base,harm[0],c,colour);
+        out[0]=(step_t){.time=ST_NOTE,.n=3,.vel=70};
         for(uint32_t k=0;k<3u;k++)out[0].note[k]=(uint8_t)snow_degree(t,base,c[k]);
     }
     for(uint32_t i=0;i<len;i++)if(out[i].time==ST_NOTE&&out[i].n){
         uint32_t b=(i/blen)&3u;
-        uint32_t hold=short_bar[b]?snow_int(rng,1,2):len;
+        uint32_t hold=short_bar[b]?snow_int(rng,2,4):len;
         for(uint32_t j=1;j<hold&&i+j<len&&out[i+j].time==ST_REST;j++){
             memset(&out[i+j],0,sizeof out[i+j]);out[i+j].time=ST_TIE;
         }
@@ -372,30 +346,30 @@ static void st_gen_ch(track_t *t,step_t *out,uint32_t len,uint32_t density,const
 }
 
 /* ============================================================================
- * BS (Track 0): Model:Cycles TONE Bass — 10 interlocking groove & sub manners
+ * BS (Track 0): Deep Warm Hypnotic Sub, Braindance & Polymetric Cycles Bass
+ * ZERO Latin tumbao! Deep sub sustains, asymmetric IDM anchors, BoC walks,
+ * minimal dub pulses, and 5/7-step polymetric cycles.
  * ============================================================================ */
 static void st_gen_bs(track_t *t,step_t *out,uint32_t len,uint32_t density,const int32_t *harm,const uint16_t *ctx,uint32_t *rng)
 {
     uint32_t blen=len>=16u?16u:len,bars=len/blen;if(!bars)bars=1u;if(bars>4u)bars=4u;
     int32_t n=(int32_t)amb_n(t),base=st_root_base(t,4u);
-    /* Pick from 10 musical bass manners, weighted by density */
     uint32_t style;
-    if(density<30u)style=snow_prob(rng,55)?(snow_prob(rng,50)?0u:9u):(snow_prob(rng,50)?6u:8u);
-    else if(density>70u)style=snow_prob(rng,60)?snow_int(rng,1,4):snow_int(rng,5,7);
-    else style=snow_int(rng,0,9);
+    if(density<30u)style=snow_prob(rng,55)?0u:5u;
+    else if(density>72u)style=snow_prob(rng,45)?4u:snow_prob(rng,50)?6u:3u;
+    else style=snow_int(rng,0,7);
 
     uint8_t short_bar[4]={0,0,0,0};
     int32_t prev=harm[0]>n/2?harm[0]-n:harm[0];
+    uint32_t poly_len=snow_prob(rng,55)?7u:5u;
 
     for(uint32_t b=0;b<bars;b++){
         step_t *bar=out+b*blen;
         uint32_t st=style;
-        if(b==2u&&bars==4u&&snow_prob(rng,35)&&harm[2]==harm[0]){
+        if(b==2u&&bars==4u&&snow_prob(rng,30)&&harm[2]==harm[0]){
             memcpy(bar,out,blen*sizeof *out);short_bar[b]=short_bar[0];continue;
         }
-        if(b&&snow_prob(rng,15))st=snow_int(rng,0,9);
         int32_t r=harm[b],d=r;
-        /* Smooth low-register bass voice-leading */
         if(d-prev>n/2)d-=n;else if(prev-d>n/2)d+=n;
         if(d>n-2)d-=n;
         if(d<-(n-1))d+=n;
@@ -405,84 +379,75 @@ static void st_gen_bs(track_t *t,step_t *out,uint32_t len,uint32_t density,const
         int32_t c[3];st_chord_tones(t,base,r,c,0);
         int32_t fifth=d+(c[2]-c[0]),third=d+(c[1]-c[0]);
 
-#define BPUT(pos,deg,vel) do{uint32_t p_=(pos);if(p_<blen){\
-            amb_note(&bar[p_],(vel));\
-            bar[p_].note[0]=(uint8_t)snow_degree(t,base,amb_fit(t,base,(deg),r,ctx[b]));}}while(0)
+#define BPUT(pos_,deg_,vel_) do{uint32_t p_=(pos_);if(p_<blen){\
+            amb_note(&bar[p_],(vel_));\
+            bar[p_].note[0]=(uint8_t)snow_degree(t,base,amb_fit(t,base,(deg_),r,ctx[b]));}}while(0)
 
         switch(st){
-        case 0:                                                      /* DEEP SUSTAINED ROOT + FIFTH */
-            BPUT(0,d,snow_int(rng,88,110));
-            if(blen>10u&&snow_prob(rng,45))BPUT(snow_prob(rng,60)?8u:10u,snow_prob(rng,65)?fifth:d+n,snow_int(rng,66,88));
+        case 0:                                                      /* DEEP CONTINUUM SUB */
+            BPUT(0,d,snow_int(rng,88,108));
+            if(blen>12u&&snow_prob(rng,40))BPUT(snow_prob(rng,60)?12u:14u,snow_prob(rng,60)?fifth:nx,snow_int(rng,64,84));
             break;
-        case 1:{                                                     /* SUNDAE SYNCOPATED BOUNCE */
-            static const uint8_t pos[5]={0,3,6,10,14};
-            for(uint32_t i=0;i<5u;i++){
-                if(i&&snow_prob(rng,22))continue;
-                int32_t deg=i==0u?d:i==2u?d+n:i==3u?fifth:i==4u?(snow_prob(rng,50)?nx:third):d;
-                BPUT(pos[i],deg,i==0u?snow_int(rng,92,114):snow_int(rng,60,90));
+        case 1:                                                      /* ASYMMETRIC BRAINDANCE SUB + SLIDE */
+            BPUT(0,d,snow_int(rng,90,110));
+            if(blen>11u&&snow_prob(rng,70)){
+                uint32_t at=snow_prob(rng,50)?7u:11u;
+                BPUT(at,snow_prob(rng,65)?d:fifth,snow_int(rng,68,90));
+                if(snow_prob(rng,35))bar[at].flags|=SF_SLIDE;
+            }
+            if(blen>14u&&snow_prob(rng,50))BPUT(14,snow_prob(rng,55)?d+n:nx,snow_int(rng,62,84));
+            break;
+        case 2:                                                      /* BOARDS OF CANADA WARM WALK */
+            BPUT(0,d,snow_int(rng,86,106));
+            if(blen>8u)BPUT(8,snow_prob(rng,55)?third:fifth,snow_int(rng,72,92));
+            if(blen>12u&&snow_prob(rng,55))BPUT(12,fifth,snow_int(rng,68,88));
+            if(blen>14u&&snow_prob(rng,45))BPUT(14,nx+(nx>=d?-1:1),snow_int(rng,60,80));
+            break;
+        case 3:                                                      /* MINIMAL DUB / HYPNOTIC PULSE */
+            BPUT(0,d,snow_int(rng,88,108));
+            if(blen>10u&&snow_prob(rng,75))BPUT(10,d,snow_int(rng,72,94));
+            if(blen>14u&&snow_prob(rng,35))BPUT(14,fifth,snow_int(rng,58,78));
+            short_bar[b]=1;
+            break;
+        case 4:                                                      /* POLYMETRIC 5/7-STEP CYCLES BASS */
+            for(uint32_t i=0;i<blen;i++){
+                uint32_t gs=b*blen+i;
+                if((gs%poly_len)==0u){
+                    uint32_t idx=(gs/poly_len)%3u;
+                    BPUT(i,idx==0u?d:idx==1u?fifth:d+n,idx==0u?snow_int(rng,88,108):snow_int(rng,64,88));
+                }
             }
             short_bar[b]=1;
-            break;}
-        case 2:                                                      /* OCTAVE GROOVE */
-            for(uint32_t i=0;i*2u<blen;i++){
-                if(i&&snow_prob(rng,20))continue;
-                BPUT(i*2u,(i&1u)?d+n:d,(i&1u)?snow_int(rng,64,86):snow_int(rng,88,110));
-            }
-            short_bar[b]=1;
             break;
-        case 3:                                                      /* DOTTED-8TH HYPNOTIC CYCLES */
-            for(uint32_t i=0;i*3u<blen;i++){
-                int32_t deg=i%3u==0u?d:i%3u==1u?fifth:d+n;
-                BPUT(i*3u,deg,i==0u?snow_int(rng,92,112):snow_int(rng,64,90));
-            }
-            short_bar[b]=1;
-            break;
-        case 4:                                                      /* RUBBERY ELECTRO WALK + SLIDES */
-            for(uint32_t i=0;i<blen;i++)if(!i||snow_prob(rng,52)){
-                uint32_t q=snow_int(rng,0,99);
-                int32_t deg=q<52u?d:q<72u?d+n:q<86u?fifth:third;
-                BPUT(i,deg,snow_prob(rng,28)?snow_int(rng,96,118):snow_int(rng,58,86));
-                if(i+1u<blen&&snow_prob(rng,18)){bar[i].flags|=SF_SLIDE;bar[i+1u].time=ST_TIE;i++;}
-            }
-            short_bar[b]=1;
-            break;
-        case 5:                                                      /* MINIMAL OFFBEAT PULSE */
-            if(snow_prob(rng,55))BPUT(0,d,snow_int(rng,86,106));
-            for(uint32_t p=2u;p<blen;p+=4u)BPUT(p,(p==6u||p==14u)&&snow_prob(rng,45)?d+n:d,snow_int(rng,76,100));
-            short_bar[b]=1;
-            break;
-        case 6:                                                      /* MELODIC APPROACH LINE */
-            BPUT(0,d,snow_int(rng,88,110));
-            if(blen>8u)BPUT(8,fifth,snow_int(rng,72,94));
-            if(blen>14u)BPUT(14,nx+(nx>=d?-1:1),snow_int(rng,66,86));
-            break;
-        case 7:{                                                     /* BROKEN CHORD BASS ARP */
-            int32_t pat[4]={d,fifth,d+n,third};
-            for(uint32_t i=0;i*2u<blen;i++){
-                if(i&&snow_prob(rng,24))continue;
-                BPUT(i*2u,pat[i&3u],i%4u==0u?snow_int(rng,88,108):snow_int(rng,58,84));
-            }
-            short_bar[b]=1;
-            break;}
-        case 8:                                                      /* DUB SUB FIGURE */
-            BPUT(0,d,snow_int(rng,90,112));
-            if(blen>10u)BPUT(snow_prob(rng,55)?10u:6u,snow_prob(rng,60)?d:fifth,snow_int(rng,68,92));
-            if(blen>14u&&snow_prob(rng,35))BPUT(14,d+n,snow_int(rng,56,78));
-            break;
-        default:                                                     /* CONTINUUM PEDAL & FIFTH */
-            if(b&&harm[b]==harm[b-1u]&&snow_prob(rng,45))break;
+        case 5:                                                      /* 2-BAR DEEP MEDITATIVE PEDAL */
+            if((b&1u)&&harm[b]==harm[b-1u])break;
             BPUT(0,d,snow_int(rng,84,104));
-            if(blen>12u&&snow_prob(rng,35))BPUT(12,fifth,snow_int(rng,60,82));
+            if(blen>14u&&snow_prob(rng,30))BPUT(14,d+n,snow_int(rng,54,74));
+            break;
+        case 6:                                                      /* DARK ELECTRO / ACID IDM LINE */
+            for(uint32_t i=0;i<blen;i++)if(!i||((i==7u||i==10u||i==13u||i==15u)&&snow_prob(rng,58))){
+                uint32_t q=snow_int(rng,0,99);
+                int32_t deg=q<55u?d:q<78u?d+n:fifth;
+                BPUT(i,deg,i==0u?snow_int(rng,92,112):snow_int(rng,60,88));
+                if(i+1u<blen&&snow_prob(rng,22)){bar[i].flags|=SF_SLIDE;bar[i+1u].time=ST_TIE;i++;}
+            }
+            short_bar[b]=1;
+            break;
+        default:                                                     /* SPARSE FLOATING PULSE (0, 6, 12) */
+            BPUT(0,d,snow_int(rng,86,106));
+            if(blen>6u&&snow_prob(rng,60))BPUT(6,fifth,snow_int(rng,66,86));
+            if(blen>12u&&snow_prob(rng,55))BPUT(12,d,snow_int(rng,70,90));
+            short_bar[b]=1;
             break;
         }
 #undef BPUT
     }
     if(out[0].time!=ST_NOTE&&out[2].time!=ST_NOTE){
-        amb_note(&out[0],96);out[0].note[0]=(uint8_t)snow_degree(t,base,harm[0]>n/2?harm[0]-n:harm[0]);
+        amb_note(&out[0],94);out[0].note[0]=(uint8_t)snow_degree(t,base,harm[0]>n/2?harm[0]-n:harm[0]);
     }
     for(uint32_t i=0;i<len;i++)if(out[i].time==ST_NOTE&&out[i].n){
         uint32_t b=(i/blen)&3u;
-        uint32_t hold=short_bar[b]?(snow_prob(rng,70)?1u:2u):len;
+        uint32_t hold=short_bar[b]?snow_int(rng,2,3):len;
         for(uint32_t j=1;j<hold&&i+j<len&&out[i+j].time==ST_REST;j++){
             memset(&out[i+j],0,sizeof out[i+j]);out[i+j].time=ST_TIE;
         }
@@ -490,8 +455,8 @@ static void st_gen_bs(track_t *t,step_t *out,uint32_t len,uint32_t density,const
 }
 
 /* ============================================================================
- * SY (Track 1): Model:Cycles TONE/PERC Melodic Lead, Plucks & Sparkling Arps
- * 10 expressive manners, A-A'-B-A'' 4-bar form, chord tones on strong beats
+ * SY (Track 1): Polymetric Cycles Cells, Rei Harakami Flurries, Aphex/SAW Melodies,
+ * Autechre Pointillism & Boards of Canada Nostalgic Motifs.
  * ============================================================================ */
 static void st_gen_sy(track_t *t,step_t *out,uint32_t len,uint32_t density,const int32_t *harm,const uint16_t *ctx,uint32_t *rng)
 {
@@ -499,160 +464,142 @@ static void st_gen_sy(track_t *t,step_t *out,uint32_t len,uint32_t density,const
     int32_t n=(int32_t)amb_n(t),base=st_root_base(t,6u);
     int32_t span=clamp(t->p[SN_G_SPAN],4,14);
 
-    /* Choose one of 10 Model:Cycles melodic manners */
     uint32_t style;
-    if(density<28u)style=snow_prob(rng,60)?5u:(snow_prob(rng,50)?0u:6u);
-    else if(density>72u)style=snow_prob(rng,45)?2u:snow_prob(rng,50)?3u:snow_prob(rng,50)?4u:9u;
-    else style=snow_int(rng,0,9);
+    if(density<28u)style=snow_prob(rng,55)?3u:2u;
+    else if(density>72u)style=snow_prob(rng,45)?0u:snow_prob(rng,50)?5u:7u;
+    else style=snow_prob(rng,22)?7u:snow_int(rng,0,6);
 
-    /* Base rhythmic motif cell (3..6 notes per bar) */
-    static const uint16_t MOTIFS[12]={
-        0x0491,0x2449,0x1209,0x0929,0x4489,0x0A11,                   /* syncopated IDM pockets */
-        0x1111,0x4925,0x2109,0x0845,0x1421,0x2249                    /* lyrical & dotted cells */
+    /* Polymetric cell length (5, 7, or 9 steps — quintessential Model:Cycles trick!)
+     * Strictly <= 44% density so polymetric FM pings breathe into delay/reverb. */
+    static const uint8_t POLY_M[3]={5,7,9};
+    uint32_t poly_n=POLY_M[snow_int(rng,0,2)];
+    int32_t pcell[9];uint8_t pon[9]={0};
+    uint32_t poly_max=(poly_n-1u)/2u;                                /* 2/5, 3/7, 4/9 -> <= 44% */
+    pon[0]=1u;
+    for(uint32_t k=1u;k<poly_max;k++){
+        uint32_t pos=1u+snow_int(rng,0,poly_n-2u);
+        for(uint32_t tries=0;tries<poly_n&&pon[pos];tries++)pos=1u+(pos%(poly_n-1u));
+        pon[pos]=1u;
+    }
+    for(uint32_t i=0;i<poly_n;i++)pcell[i]=(int32_t)snow_int(rng,0,5);
+
+    /* Asymmetric IDM rhythmic motif cells (NOT pop 4/4 clichés) */
+    static const uint16_t MOTIFS[8]={
+        0x0841,0x2091,0x4209,0x0485,0x1049,0x2405,0x0911,0x40A1
     };
-    uint16_t cell_mask=MOTIFS[snow_int(rng,0,11)];
-    if(density<35u)cell_mask&=0x1555u;                               /* sparser on low density */
-    if(!(cell_mask&1u)&&snow_prob(rng,55))cell_mask|=1u;
-
-    /* Base melodic contour (chord-tone indices: 0=root, 1=3rd, 2=5th, 3=oct, 4=oct+3rd, 5=oct+5th) */
+    uint16_t cell_mask=MOTIFS[snow_int(rng,0,7)];
+    if(density<35u)cell_mask&=0x1555u;
     int32_t mdeg[16]={0},cur=(int32_t)snow_int(rng,0,3);
     for(uint32_t i=0;i<16u;i++)if((cell_mask>>i)&1u){
         mdeg[i]=cur;
-        int32_t step=snow_prob(rng,72)?(snow_prob(rng,50)?1:-1):(snow_prob(rng,50)?2:-2);
+        int32_t step=snow_prob(rng,65)?(snow_prob(rng,50)?1:-1):(snow_prob(rng,50)?2:-2);
         cur=clamp(cur+step,-1,5);
     }
-    int32_t answer_shift=snow_prob(rng,50)?1:snow_prob(rng,50)?2:-1;
-    static const int8_t ARP_SHAPES[6][8]={
-        {0,1,2,3,-9},{3,2,1,0,-9},{0,1,2,3,2,1,-9},{0,2,1,3,-9},{0,1,2,4,2,1,-9},{2,1,0,2,3,-9}
+    static const int8_t ARP_SHAPES[5][8]={
+        {0,2,3,4,-9},{4,2,1,0,-9},{0,1,3,2,4,-9},{3,0,2,4,-9},{0,2,4,2,1,-9}
     };
-    uint32_t arp_sh=snow_int(rng,0,5),arp_len=0,arp_idx=0;
+    uint32_t arp_sh=snow_int(rng,0,4),arp_len=0,arp_idx=0;
     while(arp_len<8u&&ARP_SHAPES[arp_sh][arp_len]!=-9)arp_len++;
-    uint32_t arp_rate=snow_prob(rng,68)?2u:snow_prob(rng,55)?3u:4u;
-    int32_t ost_cell[5];uint32_t ost_n=snow_int(rng,3,5);
-    for(uint32_t i=0;i<ost_n;i++)ost_cell[i]=(int32_t)snow_int(rng,0,4);
-    uint8_t is_arp_step[NSTEP]={0};
+    uint8_t is_short[NSTEP]={0};
 
     for(uint32_t b=0;b<bars;b++){
         step_t *bar=out+b*blen;
         int32_t r=harm[b],ct[3];
         st_chord_tones(t,base,r,ct,0);
-        /* Build 7-element chord ladder across ~2 octaves: ct[0], ct[1], ct[2], ct[0]+n, ct[1]+n, ... */
 #define CHORD_LADDER(ti) (ct[((ti)%3+3)%3]+n*((ti)>=0?(ti)/3:-((2-(ti))/3)))
 
-        if(style==2u||(style==3u&&(b&1u))){                          /* SHIMMERING CHORD ARP (or B-bar answer) */
-            for(uint32_t i=0;i<blen;i+=arp_rate){
-                int32_t ti=ARP_SHAPES[arp_sh][arp_idx%arp_len];arp_idx++;
-                int32_t dg=clamp(CHORD_LADDER(ti),-n,span);
-                dg=amb_fit(t,base,dg,r,ctx[b]);
-                amb_note(&bar[i],i==0u||i==8u?snow_int(rng,86,108):snow_int(rng,58,84));
+        if(style==0u){                                               /* POLYMETRIC CYCLES CELL (5/7/9 steps!) */
+            for(uint32_t i=0;i<blen;i++){
+                uint32_t gs=b*blen+i,idx=gs%poly_n;
+                if(!pon[idx])continue;
+                int32_t dg=amb_fit(t,base,clamp(CHORD_LADDER(pcell[idx]),-n,span),r,ctx[b]);
+                amb_note(&bar[i],idx==0u?snow_int(rng,84,104):snow_int(rng,52,80));
                 bar[i].note[0]=(uint8_t)snow_degree(t,base,dg);
-                is_arp_step[b*blen+i]=1;
+                is_short[gs]=1;
             }
             continue;
         }
-        if(style==4u){                                               /* POLYRHYTHMIC 3-OVER-4 CYCLES */
+        if(style==1u){                                               /* REI HARAKAMI CRYSTALLINE FLURRIES */
+            if(b==2u&&snow_prob(rng,35))continue;                    /* atmospheric pause */
+            uint32_t at=snow_int(rng,0,blen>5u?blen-5u:0u),ln=snow_int(rng,3,5);
+            int32_t start=(int32_t)snow_int(rng,1,4),dir=snow_prob(rng,55)?-1:1;
+            for(uint32_t k=0;k<ln&&at+k<blen;k++){
+                int32_t ti=clamp(start+(int32_t)k*dir,0,5);
+                int32_t dg=amb_fit(t,base,clamp(CHORD_LADDER(ti),-n,span),r,ctx[b]);
+                amb_note(&bar[at+k],snow_int(rng,58,92)-(k*5u));
+                bar[at+k].note[0]=(uint8_t)snow_degree(t,base,dg);
+                is_short[b*blen+at+k]=1;
+            }
+            continue;
+        }
+        if(style==3u){                                               /* AUTECHRE MICRO-POINTILLISM */
+            static const uint8_t slots[6]={0,3,7,11,14,15};
+            for(uint32_t k=0;k<6u;k++)if(slots[k]<blen&&snow_prob(rng,28u+density/3u)){
+                int32_t ti=(int32_t)snow_int(rng,0,5);
+                int32_t dg=amb_fit(t,base,clamp(CHORD_LADDER(ti),-n,span),r,ctx[b]);
+                amb_note(&bar[slots[k]],snow_int(rng,54,94));
+                bar[slots[k]].note[0]=(uint8_t)snow_degree(t,base,dg);
+                is_short[b*blen+slots[k]]=1;
+            }
+            continue;
+        }
+        if(style==5u){                                               /* FLOATING 3-OVER-4 HYPNOTIC ARP */
             uint32_t off=(b*blen)%3u;
             for(uint32_t i=(3u-off)%3u;i<blen;i+=3u){
-                if(snow_prob(rng,14))continue;
+                if(snow_prob(rng,22))continue;                       /* breathing rests */
                 int32_t ti=ARP_SHAPES[arp_sh][arp_idx%arp_len];arp_idx++;
                 int32_t dg=amb_fit(t,base,clamp(CHORD_LADDER(ti),-n,span),r,ctx[b]);
-                amb_note(&bar[i],i<3u?snow_int(rng,84,104):snow_int(rng,56,82));
+                amb_note(&bar[i],i<3u?snow_int(rng,80,100):snow_int(rng,52,78));
                 bar[i].note[0]=(uint8_t)snow_degree(t,base,dg);
-                is_arp_step[b*blen+i]=1;
+                is_short[b*blen+i]=1;
             }
             continue;
         }
-        if(style==5u){                                               /* SPARSE BELL DROPLETS ("continuum.") */
-            uint32_t cnt=snow_int(rng,2,4);
-            for(uint32_t k=0;k<cnt;k++){
-                uint32_t at=snow_int(rng,0,blen-1u);
-                if(bar[at].time==ST_NOTE)continue;
-                int32_t ti=(int32_t)snow_int(rng,1,5);
-                int32_t dg=amb_fit(t,base,clamp(CHORD_LADDER(ti),-n,span),r,ctx[b]);
-                amb_note(&bar[at],snow_int(rng,54,86));
-                bar[at].note[0]=(uint8_t)snow_degree(t,base,dg);
-            }
-            continue;
-        }
-        if(style==7u){                                               /* CASCADING FALLING PLUCKS */
-            uint32_t bursts=snow_int(rng,1,2);
-            for(uint32_t q=0;q<bursts;q++){
-                uint32_t at=q?snow_int(rng,8,blen>4u?blen-4u:8u):snow_int(rng,0,4);
-                uint32_t ln=snow_int(rng,3,4);
-                int32_t top=(int32_t)snow_int(rng,3,5);
-                for(uint32_t k=0;k<ln&&at+k<blen;k++){
-                    int32_t dg=amb_fit(t,base,clamp(CHORD_LADDER(top-(int32_t)k),-n,span),r,ctx[b]);
-                    amb_note(&bar[at+k],snow_int(rng,56,92)-k*6u);
-                    bar[at+k].note[0]=(uint8_t)snow_degree(t,base,dg);
-                    is_arp_step[b*blen+at+k]=1;
-                }
-            }
-            continue;
-        }
-        if(style==9u){                                               /* HYPNOTIC OSTINATO (transposed to chord) */
+        if(style==7u){                                               /* BROKEN GLASS OSTINATO (8ths w/ drops) */
             for(uint32_t i=0;i<blen;i+=2u){
-                if(b==3u&&i>=12u&&snow_prob(rng,45))continue;        /* breathing space at bar 4 end */
-                int32_t ti=ost_cell[arp_idx%ost_n];arp_idx++;
+                if(snow_prob(rng,28))continue;
+                int32_t ti=ARP_SHAPES[arp_sh][arp_idx%arp_len];arp_idx++;
                 int32_t dg=amb_fit(t,base,clamp(CHORD_LADDER(ti),-n,span),r,ctx[b]);
-                amb_note(&bar[i],i%4u==0u?snow_int(rng,82,102):snow_int(rng,54,78));
+                amb_note(&bar[i],i%4u==0u?snow_int(rng,80,100):snow_int(rng,50,76));
                 bar[i].note[0]=(uint8_t)snow_degree(t,base,dg);
-                is_arp_step[b*blen+i]=1;
+                is_short[b*blen+i]=1;
             }
             continue;
         }
 
-        /* Melodic A - A' - B - A'' phrasing (styles 0, 1, 3-even, 6, 8) */
+        /* Melancholic Singing Lead / BoC Nostalgic Motif / Counterpoint (styles 2, 4, 6) */
         uint16_t bm=cell_mask;
         int32_t bg[16];memcpy(bg,mdeg,sizeof bg);
-        if(b==1u){                                                   /* A': answer second half */
-            for(uint32_t i=8u;i<16u;i++)if((bm>>i)&1u)bg[i]+=answer_shift;
-        }else if(b==2u){                                             /* B: rhythmic shift + melodic lift */
-            if(style==8u){for(uint32_t i=0;i<16u;i++)bg[i]+=2;}      /* upper register answer */
-            else{
-                uint32_t a=snow_int(rng,1,14);
-                if(((bm>>a)&1u)&&!((bm>>(a+1u))&1u)){bm&=~(uint16_t)(1u<<a);bm|=(uint16_t)(1u<<(a+1u));bg[a+1u]=bg[a];}
-                uint32_t x=snow_int(rng,0,15);if((bm>>x)&1u)bg[x]+=snow_prob(rng,50)?1:-1;
-            }
-        }else if(b==3u){                                             /* A'': resolve cleanly onto chord root/5th */
+        if(b==1u){for(uint32_t i=8u;i<16u;i++)if((bm>>i)&1u)bg[i]+=(snow_prob(rng,50)?1:-1);}
+        else if(b==2u){
+            if(style==6u){for(uint32_t i=0;i<16u;i++)bg[i]+=2;}      /* upper-octave echo */
+            else{uint32_t x=snow_int(rng,0,15);if((bm>>x)&1u)bg[x]+=snow_prob(rng,50)?1:-1;}
+        }else if(b==3u){
             uint32_t last=16u;for(uint32_t i=0;i<16u;i++)if((bm>>i)&1u)last=i;
             if(last<16u)bg[last]=snow_prob(rng,65)?0:2;
         }
-
-        for(uint32_t i=0;i<blen;i++){
-            if(style==3u&&i>=blen/2u){                               /* half-bar arp answer! */
-                if((i%2u)!=0u)continue;
-                int32_t ti=ARP_SHAPES[arp_sh][arp_idx%arp_len];arp_idx++;
-                int32_t dg=amb_fit(t,base,clamp(CHORD_LADDER(ti),-n,span),r,ctx[b]);
-                amb_note(&bar[i],snow_int(rng,64,90));
-                bar[i].note[0]=(uint8_t)snow_degree(t,base,dg);
-                is_arp_step[b*blen+i]=1;
-                continue;
-            }
-            if(!((bm>>i)&1u))continue;
-            int32_t ti=clamp(bg[i],-2,6);
+        for(uint32_t i=0;i<blen;i++)if((bm>>i)&1u){
+            int32_t ti=clamp(bg[i],-1,5);
             int32_t dg=CHORD_LADDER(ti);
-            /* Tasteful passing scale step on weak beats (never on beat 1 or 3!) */
-            if((i&3u)&&snow_prob(rng,style==6u?35u:16u))dg+=snow_prob(rng,50)?1:-1;
+            if((i&3u)&&snow_prob(rng,style==2u?32u:18u))dg+=snow_prob(rng,50)?1:-1;
             dg=amb_fit(t,base,clamp(dg,-n,span),r,ctx[b]);
-            uint32_t vel=i==0u?snow_int(rng,90,112):snow_prob(rng,16)?snow_int(rng,48,66):snow_int(rng,70,96);
-            amb_note(&bar[i],vel);
+            amb_note(&bar[i],i==0u?snow_int(rng,84,104):snow_int(rng,56,88));
             bar[i].note[0]=(uint8_t)snow_degree(t,base,dg);
         }
 #undef CHORD_LADDER
     }
-    /* Musical note lengths: short crisp plucks/arps + occasional expressive sustained lead notes */
+    /* Ensure SY plays at least a few notes even on sparse pointillism */
+    uint32_t any=0;for(uint32_t i=0;i<len;i++)any+=out[i].time==ST_NOTE&&out[i].n;
+    if(!any){amb_note(&out[0],80);out[0].note[0]=(uint8_t)snow_degree(t,base,harm[0]+n);}
     for(uint32_t i=0;i<len;i++)if(out[i].time==ST_NOTE&&out[i].n){
-        if(is_arp_step[i])continue;
+        if(is_short[i])continue;
         uint32_t gap=1u;while(i+gap<len&&out[i+gap].time==ST_REST)gap++;
-        uint32_t hold=style==6u?gap:snow_prob(rng,55)?1u:snow_prob(rng,55)?(gap+1u)/2u:gap;
-        if(hold>8u&&style!=6u)hold=8u;
+        uint32_t hold=style==2u?gap:snow_prob(rng,50)?1u:(gap+1u)/2u;
+        if(hold>10u&&style!=2u)hold=10u;
         for(uint32_t j=1;j<hold;j++){memset(&out[i+j],0,sizeof out[i+j]);out[i+j].time=ST_TIE;}
     }
 }
 
-/* ============================================================================
- * Main Entry Point: snow_phrase (unified across ALL tracks & modes!)
- * ============================================================================ */
 static void snow_phrase(track_t *t,uint32_t channel,uint32_t seed,step_t *out)
 {
     uint32_t len=(uint32_t)clamp(t->p[P_SLEN],1,NSTEP),density=(uint32_t)clamp(t->p[SN_G_DENS],0,100);
@@ -667,7 +614,6 @@ static void snow_phrase(track_t *t,uint32_t channel,uint32_t seed,step_t *out)
         return;
     }
 
-    /* Extract shared 4-bar chord progression from companion parts (CH leads; BS & SY lock to CH!) */
     int32_t harm[4]={0,0,0,0},n=(int32_t)amb_n(t);
     uint32_t heard=channel==5u?0u:2u,also=channel==6u?0u:0xFFu,have=0;
     for(uint32_t pass=0;pass<2u&&!have;pass++){
@@ -681,7 +627,7 @@ static void snow_phrase(track_t *t,uint32_t channel,uint32_t seed,step_t *out)
             harm[b]=k==0u?amb_mod(low,n):amb_root(t,ref_base,dm,low);
         }
     }
-    if(channel==5u&&stattic_amb_lead)have=0;                         /* full-scope gen: CH draws fresh progression first */
+    if(channel==5u&&stattic_amb_lead)have=0;
     if(!have)st_progression(t,harm,bars,&rng);
 
     uint16_t ctx[4]={0,0,0,0};
@@ -690,7 +636,6 @@ static void snow_phrase(track_t *t,uint32_t channel,uint32_t seed,step_t *out)
         if(channel!=5u&&have)ctx[b]|=amb_pcs(amb_part(2),b,blen);
     }
 
-    /* MELODY-only mode (kind == 1): keep user's existing rhythm, regenerate musical pitches in key! */
     if(kind==1u&&snow_hits(t->step,len)!=0){
         int32_t base=st_root_base(t,channel);
         int32_t walk=0,span=clamp(t->p[SN_G_SPAN],4,14);
@@ -710,12 +655,11 @@ static void snow_phrase(track_t *t,uint32_t channel,uint32_t seed,step_t *out)
     else if(channel==5u)st_gen_ch(t,out,len,density,harm,ctx,&rng);
     else st_gen_sy(t,out,len,density,harm,ctx,&rng);
 
-    /* Ensure 64-step patterns always play in both halves and never identically clone bar 1-2 to bar 3-4 */
     if(len==64u){
         uint32_t first=64u,late=0;
         for(uint32_t i=0;i<64u;i++)if(out[i].time==ST_NOTE&&out[i].n){if(first==64u)first=i;if(i>=32u)late=1;}
         if(first==64u){
-            first=0;out[0]=(step_t){.time=ST_NOTE,.n=1,.vel=82};
+            first=0;out[0]=(step_t){.time=ST_NOTE,.n=1,.vel=80};
             out[0].note[0]=(uint8_t)snow_degree(t,st_root_base(t,channel),harm[0]);
         }
         if(!late)out[32u+first%32u]=out[first];
@@ -727,12 +671,10 @@ static void snow_phrase(track_t *t,uint32_t channel,uint32_t seed,step_t *out)
         }
     }
 
-    /* Subtle Model:Cycles human microtiming & swing pocket */
     uint32_t human=(uint32_t)(t->p[SN_G_HUMAN]+9)/10u;
     if(human>3u)human=3u;
     for(uint32_t i=0;i<len;i++)if(out[i].time==ST_NOTE&&out[i].n){
         int32_t m=(int32_t)snow_int(&rng,0,human*2u)-(int32_t)human;
-        if((i&1u)&&channel!=4u)m+=1;                                 /* gentle offbeat pocket */
         stattic_phrase_micro[i]=(int8_t)clamp(m,NUDGE_MIN,NUDGE_MAX);
     }
 }

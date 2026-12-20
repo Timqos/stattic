@@ -58,9 +58,9 @@ static void snow_design_fx(uint32_t channel,uint32_t *r,int16_t *p)
     p[P_ITYPE]=0;p[P_IMIX]=0;p[P_IA]=32;p[P_IB]=64;p[P_IC]=64;
 }
 
-/* SY: 12 Model:Cycles TONE / PERC melodic FM archetypes — glassy, woody, liquid, intimate, 100% in key */
-static const char *const ST_SY_NAMES[12]={"CYCLES PLK","GLASS BELL","MARIMBA","KALIMBA","DX RHODES","LIQUID DRP",
-    "SINE LEAD","MICRO BLIP","AIR FLUTE","WARM ORGAN","RUBBER FM","DREAM SWL"};
+/* SY: 12 Warp / Model:Cycles melodic FM archetypes (Autechre / Aphex / BoC / epow6oow — zero tropical marimba!) */
+static const char *const ST_SY_NAMES[12]={"CYCLES PLK","GLASS BELL","DARK FM","SHIMMER","WARM EP","LIQUID DRP",
+    "SINE LEAD","MICRO TICK","HAZY LEAD","DEEP ORGAN","RUBBER FM","DREAM SWL"};
 static void snow_design_sy_cycles(uint32_t *r,int16_t *p)
 {
     static const int8_t trim[12]={0,-2,0,0,-2,0,-2,2,2,-3,0,2};
@@ -90,17 +90,17 @@ static void snow_design_sy_cycles(uint32_t *r,int16_t *p)
         p[P_ATK]=ss_range(r,0,2);p[P_DEC]=ss_range(r,72,94);p[P_SUS]=ss_range(r,10,40);p[P_REL]=ss_range(r,60,88);
         p[P_E6]=ss_range(r,96,124);
         break;
-    case 2:                                                          /* MARIMBA: woody hollow mallet */
-        p[SN_RATIO]=64;p[P_E0]=ss_range(r,22,44);p[P_E1]=ss_range(r,48,70);
-        p[P_E2]=ss_range(r,104,127);p[SN_FMDEC]=ss_range(r,24,44);
-        p[P_ATK]=0;p[P_DEC]=ss_range(r,46,68);p[P_SUS]=ss_range(r,0,12);p[P_REL]=ss_range(r,34,56);
-        p[P_E6]=ss_range(r,72,102);p[P_E5]=ss_range(r,6,18);
+    case 2:                                                          /* DARK FM: moody hollow Autechre/Cycles pluck */
+        p[SN_RATIO]=48;p[P_E0]=ss_range(r,20,42);p[P_E1]=ss_range(r,44,68);
+        p[P_E2]=ss_range(r,90,124);p[SN_FMDEC]=ss_range(r,28,50);
+        p[P_ATK]=0;p[P_DEC]=ss_range(r,48,70);p[P_SUS]=ss_range(r,0,18);p[P_REL]=ss_range(r,40,68);
+        p[P_E6]=ss_range(r,56,84);p[P_E5]=ss_range(r,2,10);
         break;
-    case 3:                                                          /* KALIMBA: intimate metallic thumb-piano */
-        p[SN_RATIO]=ss_chance(r,50)?80:96;p[P_E0]=ss_range(r,18,38);p[P_E1]=ss_range(r,58,78);
-        p[P_E2]=ss_range(r,96,127);p[SN_FMDEC]=ss_range(r,30,54);
-        p[P_ATK]=0;p[P_DEC]=ss_range(r,54,76);p[P_SUS]=ss_range(r,0,16);p[P_REL]=ss_range(r,42,68);
-        p[P_E5]=ss_range(r,8,22);p[P_E6]=ss_range(r,88,118);
+    case 3:                                                          /* SHIMMER: delicate Rei Harakami crystalline ping */
+        p[SN_RATIO]=ss_chance(r,50)?64:80;p[P_E0]=ss_range(r,16,36);p[P_E1]=ss_range(r,56,78);
+        p[P_E2]=ss_range(r,88,124);p[SN_FMDEC]=ss_range(r,38,66);
+        p[P_ATK]=0;p[P_DEC]=ss_range(r,60,84);p[P_SUS]=ss_range(r,8,28);p[P_REL]=ss_range(r,54,84);
+        p[P_E6]=ss_range(r,86,116);
         break;
     case 4:                                                          /* DX RHODES: warm expressive electric piano */
         p[SN_RATIO]=ss_chance(r,60)?16:32;p[P_E0]=ss_range(r,28,50);p[P_E1]=ss_range(r,54,76);
@@ -127,12 +127,13 @@ static void snow_design_sy_cycles(uint32_t *r,int16_t *p)
         p[P_ATK]=0;p[P_DEC]=ss_range(r,26,46);p[P_SUS]=0;p[P_REL]=ss_range(r,18,36);
         p[P_E6]=ss_range(r,84,120);
         break;
-    case 8:                                                          /* AIR FLUTE: soft breathy triangle/sine */
-        p[SN_WAVE1]=ss_chance(r,55)?1:0;p[SN_RATIO]=32;p[P_E0]=ss_range(r,8,20);p[P_E1]=ss_range(r,40,62);
-        p[P_E2]=ss_range(r,16,44);p[SN_FMDEC]=ss_range(r,50,80);
-        p[SN_NOISE]=ss_range(r,4,14);p[P_E5]=ss_range(r,14,32);p[SN_PDEC]=ss_range(r,28,54);
-        p[P_ATK]=ss_range(r,18,40);p[P_DEC]=ss_range(r,80,98);p[P_SUS]=ss_range(r,78,106);p[P_REL]=ss_range(r,50,78);
-        p[P_E6]=ss_range(r,74,104);
+    case 8:                                                          /* HAZY LEAD: Boards of Canada warm tape-drift lead */
+        p[SN_WAVE1]=ss_chance(r,55)?1:0;p[SN_RATIO]=ss_chance(r,60)?16:32;p[P_E0]=ss_range(r,10,24);p[P_E1]=ss_range(r,38,60);
+        p[P_E2]=ss_range(r,14,40);p[SN_FMDEC]=ss_range(r,52,82);
+        p[P_ATK]=ss_range(r,16,38);p[P_DEC]=ss_range(r,80,98);p[P_SUS]=ss_range(r,78,106);p[P_REL]=ss_range(r,54,82);
+        p[P_GLIDE]=ss_range(r,4,14);p[P_E6]=ss_range(r,64,92);
+        p[SN_TMIX]=ss_range(r,18,36);p[SN_TDRIVE]=ss_range(r,6,14);p[SN_TTONE]=ss_range(r,72,96);
+        p[SN_TWOW]=ss_range(r,8,18);p[SN_TFLUT]=ss_range(r,3,7);
         break;
     case 9:                                                          /* WARM ORGAN: mellow harmonic FM organ */
         p[SN_WAVE1]=5;p[SN_RATIO]=ss_chance(r,60)?16:32;p[P_E0]=ss_range(r,6,22);p[P_E1]=ss_range(r,50,74);
