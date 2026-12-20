@@ -1,7 +1,7 @@
 {
-  "version": "STATTIC 0.9.0-S1 \u00b7 e9d03ba",
+  "version": "STATTIC 0.9.0-S1 \u00b7 451c304",
   "product": "FM-1_990",
   "sha256": "a39d2a22e19434b5d473bfe4704d339fc22bcfc1554ec97234708a724aabf65e",
-  "package": "../firmware/stattic-0.9.0-sloop-rc1-e9d03ba.fwsc",
-  "source_commit": "e9d03bae05db569cc6b7792e17109aefb81aa76a"
+  "package": "../firmware/stattic-0.9.0-sloop-rc1-451c304.fwsc",
+  "source_commit": "451c304a5547dd1ed67c9b37a6d3a0df1ec1812d"
 }
