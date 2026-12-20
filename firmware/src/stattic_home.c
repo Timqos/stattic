@@ -113,28 +113,21 @@ static void stattic_page_body(uint32_t page)
 {
     uint32_t k=song.sel;track_t *t=TSEL;
     if(page<3u){
-        cv_rect(15,33,48,27,T_THEME);stattic_text(21,36,ST_ROLES[stattic_home_role(k)],T_INK,16,21,2);
+        uint16_t tcol=TE_COL[k&3u];
+        cv_rect(8,34,36,21,tcol);stattic_text(14,37,ST_ROLES[stattic_home_role(k)],T_INK,11,15,2);
         char name[20];stattic_sound_name(t,name);
         if(k==2u){
-            stattic_text(73,37,t->p[SN_PLAY_MODE]?"N":"A",T_THEME,11,20,1);
-            for(uint32_t i=0;name[i]&&i<13u;i++){char c[2]={name[i],0};stattic_text(90+(int32_t)i*7,40,c,T_TEXT,6,15,1);}
-        }else stattic_text(73,40,name,T_TEXT,6,15,13);
+            stattic_text(49,37,t->p[SN_PLAY_MODE]?"N":"A",T_THEME,9,14,1);
+            snow_text(63,41,name,T_TEXT,13);
+        }else snow_text(50,41,name,T_TEXT,14);
         char pat[4]="P";fmt_int(pat+1,(int32_t)stattic_pattern_current(k)+1);
-        cv_frame(184,31,44,31,T_THEME);stattic_text(191,36,pat,T_THEME,13,21,2);
-        if(page==SN_HOME_SYNTH){
-            uint32_t id=(is_drum(t)?P_E1:P_E0)+stattic_macro[k];char pct[6];fmt_int(pct,(int32_t)snow_home_percent(t,id));str_cpy(pct+str_len(pct),"%",sizeof pct-str_len(pct));
-            stattic_text(15,68,"PRM",T_TEXT,14,20,3);stattic_text(73,68,track_desc(t,id)->label,T_THEME,14,20,6);stattic_text(179,68,pct,T_TEXT,11,20,4);
-        }else if(page==SN_HOME_GEN){
-            stattic_text(16,71,"GEN",T_TEXT,14,20,3);stattic_small_icon(0,76,66);
-            cv_rect(125,65,103,30,T_THEME);{static const char *const drn[4]={"RTM KS","RTM HP","SND KS","SND HP"};   /* (2026-12-16: rhythm, sound; K kick S snare H hat P percussion) */
-            stattic_text(134,71,song.sel==TRK_DRUM?drn[stattic_focus[1]&3u]:song.sel==0u&&stattic_focus[1]==3u?"G/LCK":ST_GEN_NAMES[stattic_focus[1]],T_INK,13,21,6);}
-        }else{
-            stattic_text(16,71,"MIXER",T_TEXT,13,20,5);
-            cv_rect(99,65,62,30,T_THEME);stattic_text(108,71,ST_MIX_NAMES[stattic_focus[2]],T_INK,13,21,3);
-            char pct[6];fmt_int(pct,(int32_t)snow_home_percent(t,ST_MIX_IDS[stattic_focus[2]]));str_cpy(pct+str_len(pct),"%",sizeof pct-str_len(pct));stattic_text(169,71,pct,T_TEXT,11,20,4);
-        }
-        stattic_scene_draw(page==SN_HOME_SYNTH?92:99,236,T_TEXT,T_THEME,T_MID);   /* (2026-11-09) the story scene */
-        {char pg[4]="1/6";pg[0]=(char)('1'+page);pg[2]=(char)('0'+SN_HOME_COUNT);stattic_text(206,page==SN_HOME_SYNTH?94:101,pg,T_THEME,6,9,3);}
+        cv_frame(148,34,30,21,T_THEME);stattic_text(153,37,pat,T_THEME,9,14,2);
+        static const char *const pgtag[3]={"GEN","SYN","MIX"};
+        cv_rect(182,34,50,21,SC_PANEL);cv_frame(182,34,50,21,SC_DIM);
+        snow_text(186,41,pgtag[page],T_THEME,3);
+        {char pg[4]="1/7";pg[0]=(char)('1'+page);pg[2]=(char)('0'+SN_HOME_COUNT);snow_text(209,41,pg,T_MID,3);}
+        uint32_t ak=(page==SN_HOME_SYNTH?stattic_macro[k]:stattic_focus[page])&3u;
+        stattic_scene_draw(page,k,t,ak);
     }else if(page==3u){
         stattic_text(16,37,"PATTERN SW",T_THEME,12,17,10);stattic_small_icon(2,166,34);
         for(uint32_t col=0;col<NTRK;col++){
@@ -219,12 +212,13 @@ static void snow_home_draw(void)
         if(song.playing){cv_rect(20,14,2,9,T_THEME);for(int32_t i=0;i<5;i++)cv_rect(22+i,14+i,1,9-i*2,T_THEME);}else cv_rect(20,14,9,9,T_MID);
         char b[12];fmt_int(b,(int32_t)(beat/4u)+1);uint32_t n=str_len(b);b[n]='.';fmt_int(b+n+1,(int32_t)(beat%4u)+1);stattic_text(36,15,b,T_TEXT,7,10,4);
         fmt_int(b,song.g[G_BPM]);stattic_text(74,15,b,T_TEXT,7,10,3);stattic_text(101,15,"BPM",T_MID,7,10,3);stattic_text(132,13,"STATTIC",T_THEME,7,12,7);
-        cv_frame(201,13,22,11,T_MID);cv_rect(223,17,3,4,T_MID);int32_t batt=batt_shown();cv_rect(203,15,batt==4?18:clamp(batt,0,3)*6,7,T_TEXT);cv_blit(0,0);
+        cv_frame(201,13,22,11,T_MID);cv_rect(223,17,3,4,T_MID);int32_t batt=batt_shown();cv_rect(203,15,batt==4?18:clamp(batt,0,3)*6,7,T_TEXT);cv_rect(0,30,240,1,SC_GRID);cv_blit(0,0);
     }
     uint32_t scene=page<3u&&stattic_scene_tick()?sc.frame:0u;(void)scene;
     uint32_t sig=stattic_palette_revision*977u+k*31u+page*65537u+t->preset*7919u+t->user*131u+stattic_revision*8179u+song.solo*11717u;
     for(uint32_t ch=0;ch<NTRK;ch++)sig=(sig^stattic_revision^(uint32_t)trk[ch].p[P_LEVEL]^(uint32_t)trk[ch].p[P_MUTE]<<16^stattic_pattern_current(ch))*16777619u;
-    if(page<3u)sig^=stattic_focus[page]*349u+sc.frame*2654435761u;
+    if(page<3u)sig^=stattic_focus[page]*349u+stattic_macro[k]*733u+sc.frame*2654435761u;
+    if(page==SN_HOME_SYNTH)for(uint32_t id=0;id<5u;id++)sig=(sig^(uint32_t)t->p[P_E0+id])*16777619u;
     if(page==SN_HOME_MIX)for(uint32_t id=0;id<4u;id++)sig=(sig^(uint32_t)t->p[ST_MIX_IDS[id]])*16777619u;
     sig^=(uint32_t)t->p[SN_PLAY_MODE]*32993u;
     if(page==SN_HOME_KEY)sig^=((uint32_t)trk[0].p[P_ROOT]*64u+(uint32_t)trk[0].p[P_SCALE])*2246822519u;

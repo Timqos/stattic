@@ -1,115 +1,111 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * (2026-12-16 13:59, the owner: "the little man and his planet are too small to see: a big picture over the whole
- * area, an astronaut walking across a planet to the right, the ground from edge to edge as in a 2D game, the land
- * changing as he goes: grass, flowers, plants, trees, a house with an antenna passing; stars in the sky, a comet, a
- * UFO, the antenna's signal, planets passing; the knobs 1-4 of the GEN page make something happen, one thing played
- * to its end before the next, slowly, smoothly") HOME 1-3's world, its state (drawn by stattic_scene_draw.c).
- *   the walk      while playing the camera moves two screen pixels a frame (10 frames a second), the astronaut's
- *                 legs in a four-frame step; stopped, he stands and the world waits
- *   the land      five lands (moon dust, grass, a meadow, a forest, an alien garden): the things on the ground are
- *                 made as they come in from the right, by the land there; a new land starts beyond the right edge
- *                 and comes in as he walks (K3, or now and then by itself); a house now and then (K4 asks one)
- *   the sky       stars (sparkling on the hats), the moon; guests: K1 a comet, K2 a UFO (in, its beam, away), K3 a new
- *                 land, K4 a planet drifting across, the house's antenna sending. One guest at a time plays to its
- *                 end; turns meanwhile wait in a queue of two (a guest playing or waiting is not asked again)
- * Main loop only; nothing on the audio path but two bytes the note paths set (stattic_scene_notes, _hats). */
-#include "stattic_scene.h"
-#define SC_FRAME_MS 100u
-#define SC_S 4                                         /* a scene pixel: 4 x 4 on the screen (a close view) */
-#define SC_VW 207                                      /* the view, in screen pixels (x 16 .. 222) */
-#define SC_ASTRO_X 34                                  /* where he walks, screen pixels from the view's left */
-#define SC_NOBJ 16u
-#define SC_STARS 30u
-enum { SG_NONE, SG_COMET, SG_UFO, SG_LAND, SG_PLANET, SG_N };
-static const uint8_t SG_LEN[SG_N]={0,32,76,64,130};    /* frames each guest plays (3.2 s, 7.6 s, 6.4 s, 13 s) */
-enum { BI_MOON, BI_GRASS, BI_MEADOW, BI_FOREST, BI_ALIEN, BI_N };
-typedef struct { int32_t wx; uint8_t type, var; } sc_obj_t;
+ * STATTIC PIXEL LAB: live state for the retro pixel rotary-knob dock and
+ * per-knob animated parameter visualizer pages on HOME 1..3 (GEN, SYNTH, MIX).
+ * Main loop only; audio thread only sets stattic_scene_notes / stattic_scene_hats
+ * and updates trk[ch].peak. */
+#define SC_FRAME_MS 50u                                /* 20 Hz crisp retro animation */
+
 static struct {
-    uint32_t ms,frame,rnd,walked;
-    uint8_t guest,queue[2],nq,pause,gt,inited,signal,house_due,notes,planet_var;
-    int32_t cam,next,edge,since_house;                 /* world x: screen pixels walked */
-    uint8_t biome,nbiome;                              /* the land, and from world x edge on, the next */
-    sc_obj_t obj[SC_NOBJ];uint8_t nobj;
-    uint8_t sx[SC_STARS],sy[SC_STARS],star[SC_STARS],stimer[SC_STARS];
+    uint32_t ms, frame, rnd;
+    uint32_t knob_ms[4];
+    int16_t  knob_delta[4];                            /* signed gesture delta shown while turning */
+    int8_t   knob_dir[4];                              /* -1 CCW, +1 CW */
+    uint8_t  knob_pulse[4];                            /* 0..16 impact glow & spin arrow timer */
+    uint8_t  gen_angle[4];                             /* 0..63 infinite rotary angle for GEN knobs */
+    uint8_t  last_page, last_knob, last_sel;
+    uint8_t  wipe;                                     /* 0..4 retro CRT scanline page-switch wipe */
+    uint8_t  trig[4];                                  /* per-track note hit flash (0..8) */
+    uint8_t  vu[4];                                    /* smoothed pixel VU height (0..32) */
+    uint8_t  hat_flash;                                /* hat trigger shimmer (0..6) */
+    uint8_t  env_phase;                                /* 0..32 envelope playhead cursor */
+    uint8_t  inited;
 } sc;
-static uint32_t sc_rand(void){uint32_t x=sc.rnd?sc.rnd:0x2545f491u;x^=x<<13;x^=x>>17;x^=x<<5;return sc.rnd=x;}
-static uint32_t sc_int(uint32_t lo,uint32_t hi){return lo+sc_rand()%(hi-lo+1u);}
-static uint32_t sc_biome_at(int32_t wx){return wx>=sc.edge?sc.nbiome:sc.biome;}
-static void stattic_scene_knob(uint32_t knob)
+
+static uint32_t sc_rand(void)
 {
-    static const uint8_t G[4]={SG_COMET,SG_UFO,SG_LAND,SG_PLANET};
-    uint8_t g=G[knob&3u];
-    sc.signal=18;                                       /* (every turn: the antenna sends, if a house is there) */
-    if(g==SG_PLANET)sc.house_due=1;                     /* (K4: a house comes, its antenna sending) */
-    if(sc.guest==g)return;
-    for(uint32_t i=0;i<sc.nq;i++)if(sc.queue[i]==g)return;
-    if(sc.nq<2u)sc.queue[sc.nq++]=g;else sc.queue[1]=g;
+    uint32_t x = sc.rnd ? sc.rnd : 0x2545f491u;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return sc.rnd = x;
 }
-/* one thing of the land at world x: its kind by the land there */
-static void sc_spawn(void)
-{
-    uint32_t bi=sc_biome_at(sc.next),r=sc_int(0,99),type,var=sc_int(0,5),gap;
-    if(sc.nobj>=SC_NOBJ)return;
-    if((sc.house_due||(sc.since_house>900&&bi!=BI_MOON&&r<6u))&&sc.next>sc.cam+SC_VW){
-        type=SC_HOUSE;sc.house_due=0;sc.since_house=0;gap=sc_int(80,110);
-    }else switch(bi){
-    case BI_MOON:  type=r<45u?SC_ROCK_A:r<85u?SC_ROCK_B:SC_CRYSTAL;gap=sc_int(18,46);break;
-    case BI_GRASS: type=r<50u?SC_GRASS_A:r<75u?SC_GRASS_B:r<88u?SC_BUSH:r<95u?SC_FLOWER_B:SC_ROCK_A;gap=sc_int(10,30);break;
-    case BI_MEADOW:type=r<45u?SC_FLOWER_A:r<70u?SC_FLOWER_B:r<88u?SC_GRASS_B:SC_BUSH;gap=sc_int(8,22);break;
-    case BI_FOREST:type=r<38u?SC_TREE_ROUND:r<68u?SC_TREE_TALL:r<85u?SC_BUSH:SC_GRASS_A;
-        gap=type==SC_TREE_ROUND||type==SC_TREE_TALL?sc_int(26,52):sc_int(10,24);
-        if(var>=4u)var=0;break;                         /* (green mostly, autumn, a pink one) */
-    default:       type=r<35u?SC_MUSHROOM_TREE:r<60u?SC_PLANT_BULB:r<80u?SC_CRYSTAL:SC_FLOWER_A;
-        gap=type==SC_MUSHROOM_TREE?sc_int(30,56):sc_int(12,28);var=(uint8_t)(1u+var%5u);break;
-    }
-    sc.obj[sc.nobj++]=(sc_obj_t){sc.next,(uint8_t)type,(uint8_t)var};
-    sc.next+=(int32_t)(SC_SPRITES[type].w*SC_S+gap);
-}
-static void sc_world(void)                              /* things gone left out, new ones in from the right */
-{
-    uint32_t k=0;
-    for(uint32_t i=0;i<sc.nobj;i++)if(sc.obj[i].wx+SC_SPRITES[sc.obj[i].type].w*SC_S>=sc.cam)sc.obj[k++]=sc.obj[i];
-    sc.nobj=(uint8_t)k;
-    while(sc.next<sc.cam+SC_VW+40&&sc.nobj<SC_NOBJ)sc_spawn();
-    if(sc.biome!=sc.nbiome&&sc.edge<sc.cam){sc.biome=sc.nbiome;sc.walked=0;}
-}
-static void sc_new_land(void)
-{
-    uint32_t b;do b=sc_int(0,BI_N-1u);while(b==sc.nbiome);
-    sc.nbiome=(uint8_t)b;sc.edge=sc.next>sc.cam+SC_VW?sc.next:sc.cam+SC_VW+4;sc.next=sc.edge;
-}
+
 static void sc_init(void)
 {
-    sc.rnd=0x9e3779b9u;
-    for(uint32_t k=0;k<SC_STARS;k++){sc.sx[k]=(uint8_t)sc_int(0,SC_VW-1);sc.sy[k]=(uint8_t)sc_int(0,99);}
-    sc.biome=sc.nbiome=BI_MEADOW;sc.edge=0x7fffffff;sc.cam=0;sc.next=-40;sc.since_house=600;
-    sc_world();sc.inited=1;
+    sc.rnd = 0x9e3779b9u;
+    sc.last_page = 0xFFu;
+    sc.last_knob = 0xFFu;
+    sc.last_sel = 0xFFu;
+    sc.env_phase = 32u;
+    sc.inited = 1u;
 }
-/* one frame when it is due; 1 when the scene changed */
+
+static void stattic_scene_knob(uint32_t page, uint32_t knob, int32_t detents)
+{
+    uint32_t k = knob & 3u;
+    if (!sc.inited) sc_init();
+    if (sc.last_page != (uint8_t)page || sc.last_knob != (uint8_t)k) {
+        sc.wipe = 3u;
+        sc.knob_delta[k] = 0;
+    }
+    sc.last_page = (uint8_t)page;
+    sc.last_knob = (uint8_t)k;
+    sc.last_sel = song.sel;
+
+    if (fm1_ms - sc.knob_ms[k] > 1400u) sc.knob_delta[k] = 0;
+    int32_t acc = (int32_t)sc.knob_delta[k] + detents;
+    sc.knob_delta[k] = (int16_t)clamp(acc, -99, 99);
+    sc.knob_dir[k] = detents >= 0 ? 1 : -1;
+    sc.knob_pulse[k] = 16u;
+    sc.knob_ms[k] = fm1_ms;
+
+    /* Infinite 360-deg encoder wheel rotation for GEN page (64 steps/rev) */
+    int32_t step = detents * 4;
+    sc.gen_angle[k] = (uint8_t)((sc.gen_angle[k] + step) & 63);
+}
+
+/* Advance 20 Hz animation state; returns 1 when a new frame ticked */
 static int stattic_scene_tick(void)
 {
-    if(fm1_ms-sc.ms<SC_FRAME_MS)return 0;
-    sc.ms=fm1_ms;sc.frame++;
-    if(!sc.inited)sc_init();
-    uint8_t notes=stattic_scene_notes,hats=stattic_scene_hats;
-    stattic_scene_notes=0;stattic_scene_hats=0;
-    sc.notes=notes?3u:sc.notes?(uint8_t)(sc.notes-1u):0u;
-    for(uint32_t k=0;k<SC_STARS;k++)if(sc.stimer[k]&&!--sc.stimer[k])sc.star[k]=0;
-    if(sc.signal)sc.signal--;
-    for(uint32_t i=0;i<hats&&i<2u;i++){uint32_t k=sc_rand()%SC_STARS;sc.star[k]=2;sc.stimer[k]=3;}
-    if(!(sc.frame&3u)){uint32_t k=sc_rand()%SC_STARS;if(!sc.star[k]){sc.star[k]=1;sc.stimer[k]=5;}}
-    if(song.playing){
-        sc.cam+=2;sc.since_house+=2;sc.walked++;
-        if(sc.walked>480u&&sc.biome==sc.nbiome&&!sc.guest&&!sc.nq)stattic_scene_knob(2);   /* (a new land by itself, ~48 s) */
+    if (fm1_ms - sc.ms < SC_FRAME_MS) return 0;
+    sc.ms = fm1_ms;
+    sc.frame++;
+    if (!sc.inited) sc_init();
+
+    if (sc.last_sel != song.sel) {
+        sc.last_sel = song.sel;
+        sc.wipe = 3u;
     }
-    sc_world();
-    if(sc.guest){if(++sc.gt>=SG_LEN[sc.guest]){sc.guest=SG_NONE;sc.gt=0;sc.pause=6;}}
-    else if(sc.pause)sc.pause--;
-    else if(sc.nq){
-        sc.guest=sc.queue[0];sc.queue[0]=sc.queue[1];sc.nq--;sc.gt=0;
-        if(sc.guest==SG_LAND)sc_new_land();
-        if(sc.guest==SG_PLANET)sc.planet_var=(uint8_t)sc_int(0,3);
+    if (sc.wipe) sc.wipe--;
+
+    uint8_t notes = stattic_scene_notes, hats = stattic_scene_hats;
+    stattic_scene_notes = 0;
+    stattic_scene_hats = 0;
+
+    if (hats) sc.hat_flash = 6u;
+    else if (sc.hat_flash) sc.hat_flash--;
+
+    for (uint32_t ch = 0; ch < NTRK; ch++) {
+        if (notes & (1u << ch)) {
+            sc.trig[ch] = 8u;
+            if (ch == song.sel) sc.env_phase = 0u;
+        } else if (sc.trig[ch]) {
+            sc.trig[ch]--;
+        }
+        uint32_t pk = (uint32_t)(trk[ch].peak < 0 ? -trk[ch].peak : trk[ch].peak);
+        uint32_t target = pk >> 10;                    /* 0..31 */
+        if (target > 32u) target = 32u;
+        if (sc.trig[ch] >= 6u && target < 14u) target = 14u;
+        if (target >= sc.vu[ch]) sc.vu[ch] = (uint8_t)target;
+        else if (sc.vu[ch] >= 2u) sc.vu[ch] = (uint8_t)(sc.vu[ch] - 2u);
+        else sc.vu[ch] = 0u;
     }
-    else if(song.playing&&sc_rand()%700u==0u)stattic_scene_knob(0);   /* (now and then a comet of its own) */
+
+    if (sc.env_phase < 32u) sc.env_phase++;
+
+    for (uint32_t k = 0; k < 4u; k++) {
+        if (sc.knob_pulse[k]) sc.knob_pulse[k]--;
+        if (sc.knob_delta[k] && fm1_ms - sc.knob_ms[k] > 1600u) sc.knob_delta[k] = 0;
+    }
     return 1;
 }
