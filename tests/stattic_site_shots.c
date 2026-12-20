@@ -48,6 +48,9 @@ int main(int argc,char **argv)
     /* HOME 1..3: Big Pixel Knob Lab screenshots */
     shoot("home1-gen-dr",TRK_DRUM,SN_HOME_GEN,1,2);      /* HOME 1 GEN on DR: K2 Polyrhythm Radar */
     shoot("home1-gen-sy",1,SN_HOME_GEN,1,1);             /* HOME 1 GEN on SY: K2 FM Engine Scope */
+    shoot("home1-bs-plocks",0,SN_HOME_GEN,3,1);          /* HOME 1 GEN on BS: K4 16-step BS P-LOCKS */
+    shoot("home1-sy-lfo",1,SN_HOME_GEN,2,1);             /* HOME 1 GEN on SY: K3 Bold MOD LFO */
+    shoot("home1-sy-fx",1,SN_HOME_GEN,3,1);              /* HOME 1 GEN on SY: K4 80% FX RACK */
     trk[1].p[P_E0]=76;trk[1].p[P_E1]=92;trk[1].p[P_E2]=84;trk[1].p[P_E3]=68;
     shoot("home2-syn-knob",1,SN_HOME_SYNTH,1,8);         /* HOME 2 SYN on SY: K2 Giant Knob + Lissajous SHAPE */
     trk[1].p[P_LEVEL]=96;trk[1].p[P_PAN]=28;trk[1].p[SN_DJ_FILTER]=-24;trk[1].p[SN_WIDTH]=36;
