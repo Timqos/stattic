@@ -74,7 +74,7 @@ int main(int argc,char **argv)
     memset(trk,0,sizeof trk);for(uint32_t id=0;id<P_COUNT;id++)trk[TRK_DRUM].p[id]=TP[id].def;trk[TRK_DRUM].p[P_E0]=DRUM_STATTIC;
     static double dur[4][20000],cen[4][20000];
     for(uint32_t c=0;c<4u;c++){
-        uint32_t fam[32]={0};double worst_dur=0,worst_rough=0,maxhz=0;
+        uint32_t fam[NELEM(ST_KIND)]={0};double worst_dur=0,worst_rough=0,maxhz=0;
         for(uint32_t k=0;k<N;k++){
             st_gene_t g=stattic_dna_new(c,&r);
             fam[st_kind(c,&g)-ST_KIND]++;

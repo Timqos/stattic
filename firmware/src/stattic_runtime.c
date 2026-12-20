@@ -593,6 +593,10 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
         for(uint32_t i=0;i<ST_PARAM_WORDS;i++)mask[i]|=own[i];what|=ST_CHANGE_SOUND;
         if(knob==1u&&k!=TRK_DRUM&&!stattic_morph_ms(&trk[k]))what|=ST_CHANGE_FADE;   /* (the owner) K2's new sound enters softly
                                                                                      * (with MORPH it glides in instead) */
+        if(knob==1u&&k==0u){                             /* BS: K2 brings its drive/lo-fi/dub-space/filter-env character */
+            static const uint8_t bsx[]={P_DIST,P_DTYPE,P_DTONE,P_REV,P_ED_FLT,P_ED_FX};
+            for(uint32_t i=0;i<NELEM(bsx);i++)mask[bsx[i]/32u]|=1u<<(bsx[i]%32u);
+        }
         if(knob==1u&&(k==1u||k==2u)){                    /* (SY, CH: their sounds carry a TRIM and a family; new locks with the new sound) */
             mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);mask[SN_RATIO3/32u]|=1u<<(SN_RATIO3%32u);mask[SN_ALG/32u]|=1u<<(SN_ALG%32u);   /* (its family, no arp) */
             uint32_t seed=snow_next_seed(snow_seed(&candidate));stattic_sy_locks(&trk[k],&next.pattern,next.p,&seed);snow_seed_put(&candidate,seed);

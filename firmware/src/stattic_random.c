@@ -276,13 +276,14 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
     int keys_style=-1;
     stattic_k2_style=-1;
 
+    int16_t bs_dist=0,bs_dtype=0,bs_dtone=-12,bs_rev=-1,bs_edflt=-1;
     if(channel==6u){                                                 /* SY: 12 Model:Cycles melodic FM voices */
         snow_design_sy_cycles(&r,p);
         keys_style=ss_range(&r,1,4);                                 /* airy delay/reverb space below */
     }else if(channel==5u){                                           /* CH: 12 Model:Cycles chord/keys/pad voices */
         keys_style=snow_design_ch_cycles(&r,p);
-    }else if(channel==4u){                                           /* BS: 8 Model:Cycles FM bass archetypes */
-        uint32_t bfam=(uint32_t)ss_range(&r,0,7);
+    }else if(channel==4u){                                           /* BS: 20 rich Cycles / 8-Bit / Lo-Fi / Syndrum / Dub bass archetypes */
+        uint32_t bfam=(uint32_t)ss_range(&r,0,19);
         p[SN_ALG]=0;p[SN_WAVE1]=0;p[SN_WAVE2]=0;p[SN_WAVE3]=0;p[SN_FB_ROUTE]=0;
         p[SN_RATIO]=ss_chance(&r,65)?16:32;p[SN_RATIO3]=8;
         p[SN_TUNE]=(int16_t)(ss_chance(&r,55)?-12:0);                /* bass phrases already sit in low octave */
@@ -296,6 +297,7 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
         p[P_GLIDE]=ss_chance(&r,35)?ss_range(&r,4,14):0;
         p[P_DETUNE]=0;p[P_SPRD]=0;p[P_ED_FX]=0;
         switch(bfam){
+        /* ---- 0..7: Existing clean Model:Cycles Bass voices (kept intact!) ---- */
         case 0:                                                      /* SUB SINE: deep warm round sub */
             p[P_E0]=ss_range(&r,0,16);p[SN_SUB]=ss_range(&r,20,44);p[P_E6]=ss_range(&r,62,88);
             p[P_DEC]=ss_range(&r,76,96);p[P_SUS]=ss_range(&r,82,112);p[P_ATK]=ss_range(&r,0,2);
@@ -327,9 +329,79 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
             p[P_GLIDE]=ss_range(&r,12,28);p[P_DEC]=ss_range(&r,82,100);p[P_SUS]=ss_range(&r,88,114);p[P_REL]=ss_range(&r,42,68);
             p[P_E6]=ss_range(&r,58,84);
             break;
-        default:                                                     /* WARM DRIVE: rounded organ/sine warmth */
+        case 7:                                                      /* WARM DRIVE: rounded organ/sine warmth */
             p[SN_WAVE1]=ss_chance(&r,55)?0:5;p[P_E0]=ss_range(&r,16,34);p[P_E7]=ss_range(&r,14,28);
             p[P_E6]=ss_range(&r,60,86);p[P_DEC]=ss_range(&r,62,84);p[P_SUS]=ss_range(&r,58,92);
+            break;
+        /* ---- 8..19: 12 NEW 8-Bit / Lo-Fi / Syndrum / Cycles / Atmospheric Bass worlds ---- */
+        case 8:                                                      /* 8-BIT NES TRI/PULSE: warm filtered chiptune bass */
+            p[SN_WAVE1]=ss_chance(&r,60)?1:4;p[SN_PW]=ss_range(&r,28,52);p[P_E0]=ss_range(&r,4,18);
+            p[SN_SUB]=ss_range(&r,24,46);p[P_E6]=ss_range(&r,52,78);p[SN_RESO]=ss_range(&r,6,18);
+            p[P_ATK]=0;p[P_DEC]=ss_range(&r,50,74);p[P_SUS]=ss_range(&r,36,78);
+            break;
+        case 9:                                                      /* FM 8-BIT SEGA PLUCK: punchy retro 2:1 / 4:1 FM chip bass */
+            p[SN_WAVE1]=0;p[SN_WAVE2]=ss_chance(&r,55)?1:3;p[SN_RATIO]=ss_chance(&r,55)?32:64;
+            p[P_E0]=ss_range(&r,26,52);p[SN_FMDEC]=ss_range(&r,20,42);p[P_E5]=ss_range(&r,10,26);
+            p[P_E6]=ss_range(&r,58,86);p[P_ATK]=0;p[P_DEC]=ss_range(&r,46,68);p[P_SUS]=ss_range(&r,16,44);
+            break;
+        case 10:                                                     /* LO-FI TAPE SUB: warm analog soft-clip saturation (BoC) */
+            p[SN_WAVE1]=ss_chance(&r,65)?0:1;p[P_E0]=ss_range(&r,8,24);p[SN_SUB]=ss_range(&r,28,52);
+            p[P_E6]=ss_range(&r,54,80);p[P_DEC]=ss_range(&r,72,94);p[P_SUS]=ss_range(&r,70,104);
+            bs_dist=ss_range(&r,22,46);bs_dtype=0;bs_dtone=ss_range(&r,-28,-8);bs_rev=ss_range(&r,12,28);
+            p[P_ED_FX]=-2;
+            break;
+        case 11:                                                     /* LO-FI 12-BIT CRUNCH: creamy low-passed SP-1200 sampler bass */
+            p[SN_WAVE1]=0;p[SN_RATIO]=ss_chance(&r,60)?16:32;p[P_E0]=ss_range(&r,14,34);
+            p[SN_SUB]=ss_range(&r,20,44);p[P_E6]=ss_range(&r,56,82);p[P_DEC]=ss_range(&r,58,82);p[P_SUS]=ss_range(&r,44,82);
+            bs_dist=ss_range(&r,20,44);bs_dtype=3;bs_dtone=ss_range(&r,-42,-18);   /* DT_CRUSH + warm LP tone: zero screech! */
+            p[P_ED_FX]=-2;
+            break;
+        case 12:                                                     /* SYNDRUM SUB ZAP: rubbery pitch-swept drum-synth bass */
+            p[SN_WAVE1]=0;p[SN_RATIO]=16;p[P_E0]=ss_range(&r,16,38);
+            p[SN_PAMT]=ss_range(&r,12,26);p[SN_PDEC]=ss_range(&r,10,26);p[SN_FMDEC]=ss_range(&r,28,52);
+            p[P_E6]=ss_range(&r,64,92);p[P_ATK]=0;p[P_DEC]=ss_range(&r,52,76);p[P_SUS]=ss_range(&r,24,58);
+            break;
+        case 13:                                                     /* BREATHY HISS SUB: deep sub + silky filtered noise air */
+            p[SN_WAVE1]=0;p[P_E0]=ss_range(&r,4,18);p[SN_SUB]=ss_range(&r,30,52);
+            p[SN_NOISE]=ss_range(&r,8,20);p[P_E6]=ss_range(&r,56,80);p[SN_RESO]=ss_range(&r,8,20);
+            p[P_ATK]=ss_range(&r,2,10);p[P_DEC]=ss_range(&r,70,92);p[P_SUS]=ss_range(&r,64,98);
+            bs_rev=ss_range(&r,16,34);
+            break;
+        case 14:                                                     /* LONG EVOLVING DRONE: slow swell continuum sub-pad */
+            p[SN_WAVE1]=ss_chance(&r,60)?0:1;p[SN_RATIO]=ss_chance(&r,55)?16:32;p[P_E0]=ss_range(&r,10,28);
+            p[SN_SUB]=ss_range(&r,28,52);p[P_ATK]=ss_range(&r,24,54);p[P_DEC]=ss_range(&r,90,108);
+            p[P_SUS]=ss_range(&r,94,118);p[P_REL]=ss_range(&r,56,88);p[P_GLIDE]=ss_range(&r,10,24);
+            p[P_E6]=ss_range(&r,54,82);bs_rev=ss_range(&r,18,36);
+            p[P_ED_FX]=-2;
+            break;
+        case 15:                                                     /* CYCLES RING-MOD SUB: dark Autechre metallic undertone */
+            p[SN_ALG]=3;p[SN_WAVE1]=0;p[SN_WAVE2]=0;p[SN_RATIO]=ss_chance(&r,50)?24:32;
+            p[SN_SUB]=ss_range(&r,48,74);p[P_E0]=ss_range(&r,18,38);p[SN_FMDEC]=ss_range(&r,30,56);
+            p[P_E6]=ss_range(&r,52,78);p[P_DEC]=ss_range(&r,58,82);p[P_SUS]=ss_range(&r,40,76);
+            break;
+        case 16:                                                     /* HOLLOW BAMBOO FM: crisp woody 3x/5x knock + sub */
+            p[SN_WAVE1]=0;p[SN_RATIO]=ss_chance(&r,55)?48:80;p[P_E0]=ss_range(&r,24,46);
+            p[SN_FMDEC]=ss_range(&r,14,32);p[SN_SUB]=ss_range(&r,24,46);
+            p[P_E6]=ss_range(&r,68,96);p[P_ATK]=0;p[P_DEC]=ss_range(&r,48,70);p[P_SUS]=ss_range(&r,22,52);
+            bs_rev=ss_range(&r,12,26);
+            break;
+        case 17:                                                     /* SHIMMER FIFTH DUB: 3-op chain with warm 1.5x fifth overtone */
+            p[SN_ALG]=1;p[SN_WAVE1]=0;p[SN_WAVE2]=0;p[SN_WAVE3]=0;p[SN_RATIO]=16;p[SN_RATIO3]=24;
+            p[P_E0]=ss_range(&r,14,32);p[SN_SUB]=ss_range(&r,20,42);p[SN_FMDEC]=ss_range(&r,44,74);
+            p[P_E6]=ss_range(&r,58,84);p[P_DEC]=ss_range(&r,68,90);p[P_SUS]=ss_range(&r,58,92);
+            bs_rev=ss_range(&r,20,38);
+            break;
+        case 18:                                                     /* LIQUID RESONANT BUBBLE: warm braindance rubber acid */
+            p[SN_WAVE1]=ss_chance(&r,55)?1:0;p[SN_RATIO]=16;p[P_E0]=ss_range(&r,18,38);
+            p[SN_PAMT]=ss_range(&r,6,16);p[SN_PDEC]=ss_range(&r,8,18);
+            p[SN_RESO]=ss_range(&r,22,40);p[P_E6]=ss_range(&r,44,68);bs_edflt=ss_range(&r,24,42);
+            p[P_ATK]=0;p[P_DEC]=ss_range(&r,48,72);p[P_SUS]=ss_range(&r,28,64);
+            break;
+        default:                                                     /* WEST-COAST WAVEFOLD: Buchla warm low-end fold */
+            p[SN_ALG]=5;p[SN_WAVE1]=0;p[SN_SUB]=ss_range(&r,30,54);p[P_E0]=ss_range(&r,16,36);
+            p[P_E6]=ss_range(&r,48,74);p[P_DEC]=ss_range(&r,60,84);p[P_SUS]=ss_range(&r,48,86);
+            bs_dist=ss_range(&r,16,36);bs_dtype=2;bs_dtone=ss_range(&r,-36,-12);   /* DT_FOLD + warm LP */
+            p[P_ED_FX]=-2;
             break;
         }
     }else if(channel==0u){
@@ -367,6 +439,11 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
     p[P_EG2_ATK]=ss_range(&r,0,28);p[P_EG2_DEC]=ss_range(&r,40,86);p[P_EG2_SUS]=ss_range(&r,0,70);p[P_EG2_REL]=ss_range(&r,30,68);
 
     snow_design_fx(channel,&r,p);
+    if(channel==4u){
+        p[P_DIST]=bs_dist;p[P_DTYPE]=bs_dtype;p[P_DTONE]=bs_dtone;
+        if(bs_rev>=0)p[P_REV]=bs_rev;
+        if(bs_edflt>=0)p[P_ED_FLT]=bs_edflt;
+    }
 
     /* Model:Cycles signature spacious stereo Delay + lush Reverb on SY and CH (clean headroom!) */
     if(channel>=5u){

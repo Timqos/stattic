@@ -55,93 +55,203 @@ typedef struct {
     int16_t eq_lo, eq_hi;                         /* its gain (Q12 of the band added): cut .. boost */
     uint8_t amt_max;                              /* the pitch modulation's most, SWEEP included (semitones) */
 } st_kind_t;
-/* Model:Cycles FM Drum archetypes (Kick, Snare, Metal/Hat, Perc):
- * Clean, warm, punchy FM synthesis — zero harsh bitcrush, zero LFSR fizz, zero tank/fart kicks.
- * Kicks anchor to the song's root/5th; snares & tuned FM perc stay cleanly in scale. */
+/* 56 radically diverse FM / Cycles / Syndrum / 8-Bit / Lo-Fi / Vapor / Micro-IDM Drum Archetypes!
+ * Keeps all clean Model:Cycles punches/pings AND adds huge timbral range:
+ *   0..9   KICK  (10): Cycles, Sub, Micro-Click, Pillow, Woody Tri, Syndrum Laser, 8-Bit NES, Lo-Fi SP-1200, FM Knock, Deep Dub
+ *  10..21  SNARE (12): Micro-Rim, Tight IDM, Electro Clap, FM Ghost, Long Vapor Hiss, 8-Bit NES Chip, Lo-Fi Crushed, Syndrum Drop, Fractal Bits, Brushed Swell, Deep FM Tom-Snare, Metallic Double-Clap
+ *  22..33  HAT   (12): Micro-Tick, Soft Shaker, Cycles Metal, Glassy Bell, Long Vapor Shhh, 8-Bit Chip Cymbal, Lo-Fi Dusty Vinyl, Long Metal Ride, Glitch Grain Hat, Reverse-Swell Brush, Fractal Sparkle, Sustained Bell Ride
+ *  34..55  PERC  (22): Micro-Click, Metal FM Ping, Dark Sub Pulse, Glassy Chime, Liquid Drop, Tape Air Puff, FM Chirp, Hollow Tick, Syndrum Sweep, Syndrum Rising Boing, Long Vapor Whoosh, 8-Bit Coin Blip, 8-Bit Laser Zap, Lo-Fi Vinyl Crunch, Fractal Telemetry, S&H Glitch Bubbles, Long Singing FM Bell, Metallic Spring Twang, Cycles Shimmer Chord, Sizzling Brush Tail, Resonant Dub Tom, Underwater Sonar Ping
+ * ZERO harsh cutting saws (MW_SINE & MW_TRI only); anti-screech post-crush smoothing in stattic_mt.c. */
 static const st_kind_t ST_KIND[]={
-    /* 0 KICK, Cycles Warm Punch: deep clean sine, crisp 2-octave drop, round tight body */
+    /* ==================== KICKS (0..9) ==================== */
+    /* 0 KICK, Cycles Warm Punch */
     {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
      29,38,0, 22,38, 0,0, 12,26, 0,0,0,0, 0, 72,86,90, 96,118,4, 0, 10,28,1,34, 0,48,22,0, 66,84,-1800,0, 44},
-    /* 1 KICK, Sub Continuum: deep meditative sine sub, gentle sweep, warm round tail */
+    /* 1 KICK, Sub Continuum */
     {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_EXP},0,
      27,35,1, 12,24, 0,0, 18,32, 0,0,0,0, 1, 78,90,94, 100,118,3, 0, 10,24,1,30, 0,30,12,0, 68,84,-2000,0, 32},
-    /* 2 KICK, Micro Click ("sundae."): surgical short IDM kick with delicate tactile click */
+    /* 2 KICK, Micro Click ("sundae.") */
     {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
      31,40,0, 26,42, 0,0, 8,20, 0,0,0,0, 0, 58,74,78, 100,120,5, 0, 8,24,1,30, 16,78,18,0, 92,110,0,1600, 48},
-    /* 3 KICK, Soft Pillow: gentle round deep house / ambient thump */
+    /* 3 KICK, Soft Pillow */
     {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
      29,36,0, 10,20, 0,0, 20,36, 0,0,0,0, 1, 70,84,88, 86,108,3, 0, 12,30,1,36, 0,36,14,0, 66,84,-1800,0, 28},
-    /* 4 SNARE, Micro Rim / Click-Snare: razor-tight Autechre/Cycles electronic snap */
-    {MW_TRI,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     62,80,0, 4,14, 12,0, 14,28, 70,104,0,0, 0, 18,36,44, 92,114,5, 0, 16,38,1,46, 50,145,10,0, 92,112,-1200,1400, 24},
-    /* 5 SNARE, Tight IDM Snare: snappy FM body + crisp surgical mid-high noise */
-    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},0,
-     52,66,0, 6,16, 14,0, 16,30, 66,98,0,0, 0, 32,52,60, 88,110,5, 0, 34,56,0,64, 125,205,12,0, 88,110,-1200,1400, 26},
-    /* 6 SNARE, Dry Electro Clap: crisp tight filtered burst, IDM/Braindance */
-    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_CLAP,ME_CLAP,ME_CLAP,ME_CLAP},0,
-     58,72,0, 2,8, 0,0, 16,28, 0,0,0,0, 0, 18,32,40, 90,110,5, 0, 30,50,0,58, 195,245,8,0, 92,112,-1200,0, 16},
-    /* 7 SNARE, Metallic FM Ghost: delicate airy FM shimmer snare (Model:Cycles SNARE) */
-    {MW_SINE,{MP_SINE,MP_DECAY,MP_SINE,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},0,
-     56,72,0, 3,10, 18,0, 16,28, 76,108,0,0, 1, 20,38,46, 94,116,4, 2, 28,50,0,58, 175,235,4,0, 94,114,-1200,0, 22},
-    /* 8 HAT, Cycles Micro-Tick: surgical clean short high-passed tick */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_DECAY,MP_SINE},{MF_HP,MF_HP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     84,102,0, 4,12, 14,0, 14,28, 76,108,0,0, 0, 18,34,58, 98,116,4, 0, 20,46,1,70, 200,248,0,0, 104,118,-1200,0, 24},
-    /* 9 HAT, Soft Shaker: silky band-passed noise with gentle attack */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_LIN,ME_LIN,ME_EXP,ME_LIN},0,
-     84,100,0, 4,10, 10,0, 16,30, 72,102,0,0, 0, 18,32,56, 94,110,5, 4, 28,50,0,72, 230,255,0,0, 100,116,-1200,0, 16},
-    /* 10 HAT, Cycles Metal Shimmer: classic Model:Cycles METAL FM clang + airy HP */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     82,98,0, 4,10, 22,0, 16,30, 78,112,0,0, 0, 22,46,66, 98,116,4, 0, 22,50,1,74, 125,205,0,0, 104,118,-1200,1000, 26},
-    /* 11 HAT, Glassy Bell Hat: high FM metallic ping + crisp air */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     86,104,0, 4,10, 18,0, 14,28, 82,114,0,0, 0, 20,42,62, 100,118,5, 0, 20,42,1,68, 150,220,0,0, 104,118,-1200,800, 22},
-    /* 12 PERC, Micro Click / Impulse (Clicks & Cuts / Autechre): razor-short digital FM tick */
-    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     74,96,0, 8,24, 16,0, 8,18, 76,112,0,0, 0, 16,32,42, 98,118,4, 0, 14,28,1,38, 24,110,6,0, 96,116,-1000,1000, 28},
-    /* 13 PERC, Metallic FM Ping (Model:Cycles METAL/PERC): crisp inharmonic FM shimmer */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     68,92,0, 4,10, 22,0, 14,28, 74,114,0,0, 0, 30,54,64, 96,116,4, 0, 16,34,1,44, 18,76,4,0, 92,114,-1200,1200, 26},
-    /* 14 PERC, Dark Sub Pulse (Autechre/SAW): deep muted dark FM low pulse */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     38,52,1, 4,12, 0,0, 24,40, 0,0,0,0, 1, 52,70,76, 66,90,3, 0, 14,28,1,38, 0,24,8,0, 60,80,-1400,0, 18},
-    /* 15 PERC, Glassy FM Chime (Rei Harakami / Aphex): delicate crystalline FM ping in key */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     68,92,0, 2,8, 16,0, 16,32, 66,108,0,0, 0, 44,68,76, 94,114,4, 0, 12,26,1,36, 0,28,4,0, 86,110,-1200,1000, 20},
-    /* 16 PERC, Liquid Sine Drop ("continuum."): clean upward/downward pitch-swept droplet */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     58,84,0, -18,30, 0,0, 18,34, 0,0,0,0, 1, 32,52,60, 88,110,4, 0, 12,24,1,34, 0,28,4,0, 82,106,-1200,0, 34},
-    /* 17 PERC, Tape Air Puff (Boards of Canada): soft filtered atmospheric noise breath */
-    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_LIN,ME_EXP,ME_LIN,ME_LIN},0,
-     64,86,0, 2,8, 8,0, 18,30, 58,96,0,0, 2, 24,40,48, 88,112,5, 5, 34,54,0,62, 210,250,0,0, 88,110,-1200,0, 14},
-    /* 18 PERC, FM Glitch Chirp: surgical short pitched FM chirp/tick */
-    {MW_TRI,{MP_SINE,MP_DECAY,MP_SINE,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},0,
-     66,92,0, 6,18, 18,0, 10,24, 72,110,0,0, 0, 18,36,46, 92,114,4, 0, 12,26,1,36, 16,74,6,0, 88,112,-1200,800, 22},
-    /* 19 PERC, Hollow Electronic Tick (Model:Cycles PERC): dry muted plastic/rubber impulse */
-    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     64,84,0, 3,12, 10,0, 10,22, 64,98,0,0, 0, 22,38,48, 92,112,4, 0, 12,24,1,34, 8,54,4,0, 84,108,-1200,800, 16},
-    /* 20 KICK, Warm Punchy Drive: subtle rounded harmonic saturation, tight low end */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     28,36,0, 20,36, 0,0, 12,26, 0,0,0,0, 0, 66,80,84, 86,110,5, 0, 10,28,1,34, 0,40,36,0, 64,96,-1800,1000, 44},
-    /* 21 KICK, Woody Triangle: warm hollow triangle kick, snappy and clean */
+    /* 4 KICK, Woody Triangle */
     {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
      29,37,0, 22,38, 0,0, 10,24, 0,0,0,0, 0, 62,78,82, 96,118,4, 0, 10,26,1,32, 0,38,18,0, 64,84,-2000,0, 44},
-    /* 22 KICK, Tight Minimal: fast clean drop, short punchy tail */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     30,38,0, 24,40, 0,0, 10,22, 0,0,0,0, 0, 60,76,80, 98,118,5, 0, 10,26,1,32, 8,56,24,0, 72,96,-1600,800, 46},
-    /* 23 KICK, FM Knock: brief crisp top transient over deep sine */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     29,37,0, 26,42, 0,0, 10,24, 0,0,0,0, 0, 64,80,84, 92,116,5, 0, 10,28,1,34, 14,72,26,0, 88,108,-1400,1200, 48},
-    /* 24 KICK, Deep Round: warm low sub with gentle snap */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     27,35,1, 14,28, 0,0, 16,30, 0,0,0,0, 1, 74,88,92, 88,112,4, 0, 12,28,1,34, 0,34,16,0, 66,86,-1800,0, 36},
+    /* 5 KICK, Syndrum Laser Kick (dramatic Simmons/Syncussion punchy pitch dive) */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     29,37,0, 34,48, 0,0, 18,30, 0,0,0,0, 0, 68,84,88, 90,114,5, 0, 8,22,1,28, 8,44,24,0, 74,98,-1200,1200, 52},
+    /* 6 KICK, 8-Bit NES Punch (triangle sub + brief filtered LFSR chip snap) */
+    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},6,
+     30,38,0, 24,40, 0,0, 10,22, 0,0,0,0, 0, 60,76,82, 78,104,4, 0, 8,22,1,28, 18,68,16,0, 70,92,-1600,800, 44},
+    /* 7 KICK, Lo-Fi SP-1200 Thump (warm subtle drive + gentle vintage transient dust) */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},4,
+     28,36,0, 18,34, 0,0, 12,26, 0,0,0,0, 0, 68,82,88, 72,98,4, 0, 10,26,1,32, 14,56,30,1, 64,86,-1600,1000, 40},
+    /* 8 KICK, FM Knock (crisp upper knock transient -> pure sub tail) */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},3,
+     29,37,0, 26,42, 0,0, 10,24, 0,0,0,0, 0, 64,80,84, 92,116,5, 0, 10,26,1,32, 16,74,26,0, 88,108,-1400,1200, 48},
+    /* 9 KICK, Deep Dub Boom (meditative longer warm sub tail) */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_EXP},0,
+     27,34,1, 12,26, 0,0, 16,30, 0,0,0,0, 1, 80,92,96, 74,98,3, 0, 10,26,1,32, 0,34,18,0, 62,82,-1800,0, 34},
+
+    /* ==================== SNARES (10..21) ==================== */
+    /* 10 SNARE, Micro Rim / Click-Snare */
+    {MW_TRI,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     62,80,0, 4,14, 12,0, 14,28, 70,104,0,0, 0, 18,36,44, 92,114,5, 0, 16,38,1,46, 50,145,10,0, 92,112,-1200,1400, 24},
+    /* 11 SNARE, Tight IDM Snare */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},0,
+     52,66,0, 6,16, 14,0, 16,30, 66,98,0,0, 0, 32,52,62, 88,110,5, 0, 34,58,0,68, 125,205,12,0, 88,110,-1200,1400, 26},
+    /* 12 SNARE, Dry Electro Clap */
+    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_CLAP,ME_CLAP,ME_CLAP,ME_CLAP},0,
+     58,72,0, 2,8, 0,0, 16,28, 0,0,0,0, 0, 18,32,42, 90,110,5, 0, 32,58,0,70, 195,245,8,0, 92,112,-1200,0, 16},
+    /* 13 SNARE, Metallic FM Ghost (Model:Cycles SNARE) */
+    {MW_SINE,{MP_SINE,MP_DECAY,MP_SINE,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},0,
+     56,72,0, 3,10, 18,0, 16,28, 76,108,0,0, 1, 22,44,54, 94,116,4, 2, 32,58,0,70, 170,235,4,0, 94,114,-1200,0, 22},
+    /* 14 SNARE, Long Vapor Hiss Snare (airy 250-550 ms breathy steam tail) */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_LIN,ME_EXP,ME_LIN},0,
+     50,64,0, 4,14, 10,0, 18,32, 62,92,0,0, 1, 30,52,64, 84,110,6, 3, 74,94,0,98, 185,245,6,0, 86,108,-1200,800, 20},
+    /* 15 SNARE, 8-Bit NES / GameBoy Chip Snare (warm filtered LFSR + tri body) */
+    {MW_TRI,{MP_DECAY,MP_DECAY,MP_SINE,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},8,
+     54,70,0, 8,22, 12,0, 12,26, 68,98,0,0, 0, 26,48,58, 74,102,5, 0, 34,62,0,74, 140,225,10,1, 80,104,-1400,800, 28},
+    /* 16 SNARE, Lo-Fi Crushed SP-1200 Clap/Snare (warm filtered vintage sampler grit) */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_CLAP,ME_EXP,ME_LIN},3,
+     50,66,0, 6,16, 12,0, 16,28, 64,94,0,0, 0, 30,54,64, 70,96,5, 0, 40,68,0,78, 130,215,16,2, 76,98,-1400,600, 24},
+    /* 17 SNARE, Syndrum Pitch-Drop Snare (electronic Simmons boing + crisp air) */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},0,
+     48,62,0, 18,36, 0,0, 22,38, 0,0,0,0, 0, 44,68,78, 86,108,5, 0, 38,66,0,76, 95,185,12,0, 82,106,-1000,1000, 40},
+    /* 18 SNARE, Fractal Bits Glitch Snare (smooth BP-filtered bytebeat texture) */
+    {MW_TRI,{MP_SINE,MP_RAND,MP_DECAY,MP_SINE},{MF_BP,MF_LP,MF_BP,MF_HP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},8,
+     56,74,0, 6,18, 16,14, 14,28, 68,104,58,92, 0, 24,48,60, 76,104,6, 1, 36,68,0,78, 150,235,8,1, 82,106,-1400,800, 26},
+    /* 19 SNARE, Long Brushed Tape Swell (silky slow-attack atmospheric brush) */
+    {MW_SINE,{MP_SINE,MP_DECAY,MP_SINE,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_LIN,ME_EXP,ME_LIN,ME_LIN},0,
+     54,68,0, 2,10, 10,0, 18,32, 60,92,0,0, 2, 26,48,60, 82,106,5, 5, 70,92,0,96, 200,250,4,0, 84,106,-1200,0, 18},
+    /* 20 SNARE, Deep Hollow FM Tom-Snare (resonant low-mid Cycles body) */
+    {MW_SINE,{MP_SINE,MP_DECAY,MP_SINE,MP_DECAY},{MF_BP,MF_LP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
+     44,58,1, 8,20, 18,0, 18,34, 58,92,0,0, 0, 44,70,80, 78,104,6, 0, 34,62,0,72, 65,155,14,0, 74,98,-1200,1000, 28},
+    /* 21 SNARE, Metallic Double-Clap (ME_CLAP + ringing Cycles FM overtone) */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_CLAP,ME_CLAP,ME_CLAP,ME_EXP},3,
+     60,78,0, 4,14, 22,0, 14,26, 74,110,0,0, 0, 34,58,68, 86,112,5, 0, 48,74,0,84, 155,225,8,1, 88,110,-1200,800, 26},
+
+    /* ==================== HATS & CYMBALS / SHHH (22..33) ==================== */
+    /* 22 HAT, Cycles Micro-Tick */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_DECAY,MP_SINE},{MF_HP,MF_HP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     84,102,0, 4,12, 14,0, 14,28, 76,108,0,0, 0, 18,34,58, 98,116,4, 0, 20,46,1,70, 200,248,0,0, 104,118,-1200,0, 24},
+    /* 23 HAT, Soft Shaker */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_LIN,ME_LIN,ME_EXP,ME_LIN},0,
+     84,100,0, 4,10, 10,0, 16,30, 72,102,0,0, 0, 18,32,56, 94,110,5, 4, 28,54,0,76, 230,255,0,0, 100,116,-1200,0, 16},
+    /* 24 HAT, Cycles Metal Shimmer */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     82,98,0, 4,10, 22,0, 16,30, 78,112,0,0, 0, 22,48,72, 98,116,4, 0, 22,52,1,78, 125,205,0,0, 104,118,-1200,1000, 26},
+    /* 25 HAT, Glassy Bell Hat */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     86,104,0, 4,10, 18,0, 14,28, 82,114,0,0, 0, 20,44,68, 100,118,5, 0, 20,46,1,72, 150,220,0,0, 104,118,-1200,800, 22},
+    /* 26 HAT, Long Open Vapor Shhh (silky 300-750 ms airy open hiss/steam) */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_LIN,ME_EXP,ME_LIN},0,
+     82,98,0, 2,8, 12,0, 18,32, 74,104,0,0, 1, 34,66,90, 88,112,5, 3, 74,98,0,104, 210,255,0,0, 96,114,-1400,400, 18},
+    /* 27 HAT, 8-Bit Chip Cymbal / Hi-Hat (filtered NES/GameBoy LFSR metallic hiss) */
+    {MW_TRI,{MP_SINE,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},8,
+     80,98,0, 4,12, 18,0, 14,28, 76,108,0,0, 0, 22,48,74, 86,110,5, 0, 26,64,1,84, 180,248,0,1, 92,112,-1400,600, 22},
+    /* 28 HAT, Lo-Fi Dusty Vinyl Hat (warm BP-filtered SP-1200/tape crackle hat) */
+    {MW_SINE,{MP_SINE,MP_DECAY,MP_SINE,MP_SINE},{MF_BP,MF_LP,MF_BP,MF_HP},{ME_EXP,ME_LIN,ME_EXP,ME_LIN},4,
+     78,94,0, 4,12, 14,0, 16,28, 70,100,0,0, 1, 20,42,66, 76,102,5, 2, 24,58,1,80, 180,245,6,2, 86,108,-1400,400, 20},
+    /* 29 HAT, Long Metallic Ride / Gong Shimmer (350-850 ms Cycles FM metal wash) */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
+     76,94,0, 2,8, 24,0, 16,30, 80,114,0,0, 0, 72,96,104, 92,114,5, 1, 72,96,0,104, 95,180,4,0, 94,114,-1200,800, 28},
+    /* 30 HAT, Glitch Grain Hat (MP_RAND rapid micro-pitched IDM digital ticks) */
+    {MW_SINE,{MP_RAND,MP_SINE,MP_RAND,MP_RAND},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},4,
+     82,102,0, 4,12, 16,22, 12,24, 78,112,70,108, 0, 22,50,74, 92,114,5, 0, 22,52,1,76, 130,220,0,1, 96,116,-1200,600, 26},
+    /* 31 HAT, Reverse-Style Swelling Brush (slow airy whoosh swell into gentle fade) */
+    {MW_SINE,{MP_SINE,MP_DECAY,MP_SINE,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_LIN,ME_EXP,ME_LIN,ME_LIN},0,
+     80,98,0, 2,8, 12,0, 18,32, 72,102,0,0, 2, 26,48,72, 88,112,6, 6, 48,76,0,88, 220,255,0,0, 94,114,-1400,400, 18},
+    /* 32 HAT, Fractal Bits Sparkle Hat (smooth high-passed bytebeat shimmer) */
+    {MW_TRI,{MP_SINE,MP_SINE,MP_RAND,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},8,
+     82,100,0, 4,10, 20,16, 14,28, 78,112,68,104, 0, 24,52,76, 90,112,5, 0, 28,64,1,84, 155,235,0,1, 94,114,-1200,600, 24},
+    /* 33 HAT, Sustained FM Bell Ride (crystalline ringing Cycles bell ~650 ms) */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_EXP},0,
+     78,96,0, 2,8, 20,0, 16,30, 82,116,0,0, 0, 72,96,102, 94,114,5, 0, 42,74,0,90, 55,135,0,0, 92,112,-1000,800, 24},
+
+    /* ==================== PERCUSSION & FX (34..55 — 22 WORLDS!) ==================== */
+    /* 34 PERC, Micro Click / Impulse (Autechre Clicks & Cuts) */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     74,96,0, 8,24, 16,0, 8,18, 76,112,0,0, 0, 18,34,46, 98,118,4, 0, 16,30,1,42, 24,110,6,0, 96,116,-1000,1000, 28},
+    /* 35 PERC, Metallic FM Ping (Model:Cycles METAL/PERC) */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     68,92,0, 4,10, 22,0, 14,28, 74,114,0,0, 0, 32,58,72, 96,116,4, 0, 18,36,1,48, 18,76,4,0, 92,114,-1200,1200, 26},
+    /* 36 PERC, Dark Sub Pulse (Autechre/SAW) */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     38,52,1, 4,12, 0,0, 24,40, 0,0,0,0, 1, 52,72,82, 66,90,3, 0, 16,30,1,42, 0,24,8,0, 60,80,-1400,0, 18},
+    /* 37 PERC, Glassy FM Chime (Rei Harakami / Aphex) */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     68,92,0, 2,8, 16,0, 16,32, 66,108,0,0, 0, 48,74,84, 94,114,4, 0, 16,30,1,40, 0,28,4,0, 86,110,-1200,1000, 20},
+    /* 38 PERC, Liquid Sine Drop ("continuum.") */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     58,84,0, -18,30, 0,0, 18,34, 0,0,0,0, 1, 36,60,72, 88,110,4, 0, 14,28,1,38, 0,28,4,0, 82,106,-1200,0, 34},
+    /* 39 PERC, Tape Air Puff (Boards of Canada) */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_LIN,ME_EXP,ME_LIN,ME_LIN},0,
+     64,86,0, 2,8, 8,0, 18,30, 58,96,0,0, 2, 26,48,60, 84,110,6, 5, 42,68,0,78, 210,250,0,0, 88,110,-1200,0, 14},
+    /* 40 PERC, FM Glitch Chirp */
+    {MW_TRI,{MP_SINE,MP_DECAY,MP_SINE,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},3,
+     66,92,0, 6,18, 18,0, 10,24, 72,110,0,0, 0, 20,42,54, 90,112,5, 0, 16,32,1,44, 16,78,6,1, 88,112,-1200,800, 22},
+    /* 41 PERC, Hollow Electronic Tick (Model:Cycles PERC) */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     64,84,0, 3,12, 10,0, 10,22, 64,98,0,0, 0, 24,42,54, 92,112,4, 0, 14,28,1,38, 8,54,4,0, 84,108,-1200,800, 16},
+    /* 42 PERC, Syndrum Classic Sweep (Simmons / Syncussion resonant analog pitch-drop 200-550 ms!) */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_LP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     46,66,0, 22,42, 0,0, 26,48, 0,0,0,0, 0, 64,86,96, 78,104,6, 0, 24,52,0,66, 12,72,14,0, 74,100,-1000,1200, 46},
+    /* 43 PERC, Syndrum Rising Boing (liquid upward -30..-10 semi synth-drum sweep!) */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_LP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     54,78,0, -30,-10, 0,0, 24,44, 0,0,0,0, 1, 56,82,92, 76,102,5, 0, 18,40,0,54, 0,48,10,0, 78,104,-1000,1000, 36},
+    /* 44 PERC, Long Vapor / Steam Whoosh (slow airy swell + 450-1000 ms atmospheric hiss!) */
+    {MW_SINE,{MP_SINE,MP_DECAY,MP_SINE,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_LIN,ME_EXP,ME_LIN,ME_EXP},2,
+     58,82,0, -12,12, 10,0, 24,42, 48,84,0,0, 3, 52,82,96, 74,106,7, 7, 80,104,0,108, 215,255,0,0, 78,106,-1400,600, 18},
+    /* 45 PERC, 8-Bit FM Coin / Blip (warm filtered NES/C64 triangle + LFSR chip perc) */
+    {MW_TRI,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},8,
+     64,88,0, -16,24, 18,0, 14,28, 66,102,0,0, 0, 34,64,76, 76,104,5, 0, 24,54,1,68, 36,135,8,1, 80,104,-1200,800, 30},
+    /* 46 PERC, 8-Bit NES Laser Zap (snappy retro downward zap + filtered chip fizz) */
+    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_LIN,ME_EXP,ME_LIN},7,
+     48,72,0, 24,44, 0,0, 18,34, 0,0,0,0, 0, 48,74,86, 74,102,5, 0, 26,56,0,70, 24,110,12,1, 76,102,-1200,800, 48},
+    /* 47 PERC, Lo-Fi Dusty Vinyl Crunch (creamy warm SP-1200 bitcrushed retro sampler perc) */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_RAND,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_CLAP,ME_LIN,ME_EXP},5,
+     52,78,0, 6,20, 14,16, 16,32, 60,96,52,88, 0, 34,62,76, 68,98,5, 1, 34,68,0,80, 70,190,14,3, 72,98,-1400,600, 24},
+    /* 48 PERC, Fractal Bits Telemetry (BP-filtered bytebeat micro-data texture, Autechre style) */
+    {MW_SINE,{MP_RAND,MP_SINE,MP_RAND,MP_DECAY},{MF_BP,MF_LP,MF_BP,MF_HP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},8,
+     62,88,0, 8,22, 16,20, 12,26, 66,104,62,102, 0, 30,62,78, 76,106,6, 0, 36,72,0,84, 150,245,6,2, 80,106,-1200,800, 26},
+    /* 49 PERC, Glitch S&H Bubble Burst (liquid random-pitch sine bubbles, Aphex / Cycles!) */
+    {MW_SINE,{MP_RAND,MP_RAND,MP_RAND,MP_SINE},{MF_BP,MF_LP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},2,
+     58,86,0, 4,14, 16,26, 14,28, 66,104,46,84, 0, 48,78,90, 78,106,5, 0, 22,48,1,62, 0,58,6,0, 80,106,-1000,800, 30},
+    /* 50 PERC, Long Singing FM Bell / Bowl (450-1000 ms resonant harmonic FM chime in scale!) */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_EXP},0,
+     62,88,0, 2,8, 18,0, 18,34, 70,112,0,0, 0, 84,104,108, 84,110,4, 1, 34,64,0,78, 0,44,4,0, 84,108,-1000,1000, 22},
+    /* 51 PERC, Metallic Spring / Coil Twang (low-mid Cycles FM spring vibration 350-800 ms!) */
+    {MW_TRI,{MP_SINE,MP_SINE,MP_SINE,MP_DECAY},{MF_BP,MF_LP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
+     46,68,0, 6,18, 24,0, 20,36, 52,86,0,0, 0, 76,98,104, 74,102,6, 0, 30,60,0,74, 12,74,14,1, 74,100,-1200,1000, 28},
+    /* 52 PERC, Cycles Shimmer Chord Perc (inharmonic airy FM swell/ring 400-850 ms) */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},1,
+     64,86,0, 2,6, 22,0, 18,32, 74,110,0,0, 2, 78,100,106, 86,112,5, 2, 54,82,0,92, 32,115,4,0, 86,110,-1200,800, 24},
+    /* 53 PERC, Airy Sizzling Brush Tail (long 400-950 ms soft resonant sizzle/shhh!) */
+    {MW_SINE,{MP_SINE,MP_DECAY,MP_SINE,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_LIN,ME_EXP,ME_LIN},4,
+     70,92,0, 2,8, 12,0, 18,32, 68,104,0,0, 1, 36,62,76, 86,112,6, 4, 78,102,0,106, 200,255,0,1, 90,112,-1400,400, 16},
+    /* 54 PERC, Deep Resonant Dub Tom (warm low-mid dub-techno pitched tom 250-600 ms) */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_SINE,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     42,56,1, 8,22, 10,0, 22,40, 50,78,0,0, 0, 70,92,100, 68,94,5, 0, 24,48,0,62, 4,46,16,0, 66,90,-1400,800, 26},
+    /* 55 PERC, Underwater Sonar Ping (pure meditative long 450-1000 ms FM ping!) */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_LP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_EXP},0,
+     64,84,0, -6,8, 8,0, 24,42, 64,96,0,0, 1, 86,104,108, 78,104,5, 2, 26,52,0,66, 0,32,4,0, 82,106,-1000,800, 14},
 };
-/* each instrument's kinds, by the genome's GF_WAVE field (a kind twice: twice as often); the percussion's last: one
- * of its effects (zap, whoosh, glitch), by GF_FORM */
-static const uint8_t ST_KINDS[4][8]={{0,0,1,2,3,254,254,254},{4,4,5,5,6,7,7,4},{8,8,10,10,11,9,8,10},{12,13,15,19,12,13,14,255}};
+/* Map 3-word genome evenly across ALL 56 archetypes (10 kicks, 12 snares, 12 hats, 22 perc/FX) */
 static const st_kind_t *st_kind(uint32_t role,const st_gene_t *g)
 {
-    uint32_t k=ST_KINDS[role&3u][st_gf(g,GF_WAVE)];
-    return &ST_KIND[k<254u?k:k==254u?20u+st_gf(g,GF_FORM)%5u:16u+st_gf(g,GF_FORM)%3u];
+    uint32_t idx=(st_gf(g,GF_WAVE)<<3)|st_gf(g,GF_FORM);
+    switch(role&3u){
+    case 0u:{
+        static const uint8_t km[16]={0,1,2,3,4,5,6,7,8,9,0,2,5,6,7,9};
+        return &ST_KIND[km[idx&15u]];
+    }
+    case 1u: return &ST_KIND[10u+(idx%12u)];
+    case 2u: return &ST_KIND[22u+(idx%12u)];
+    default: return &ST_KIND[34u+((idx+st_gf(g,GF_VAR))%22u)];
+    }
 }
 typedef struct { int8_t loud; } st_role_t;        /* dBFS of its loudest 10 ms (a hit at 110) */
 static const st_role_t ST_ROLE[4]={{-2},{-6},{-12},{-7}};
@@ -305,9 +415,8 @@ static st_gene_t stattic_dna_new(uint32_t cat,uint32_t *r)
     return g;
 }
 /* g changed a little: n fields, each a step or a few (a kind: now and then another), its level fitted again */
-static const uint8_t ST_GF_WT[GF_N]={3,5,2,5,5,1,5, 2,5,3,2,2,5,1,1,1, 4,3,2,2,1,0};   /* (weights: the pitch,
-                                                  * the sweep, the lengths, the noise's colour, the mix most often;
-                                                  * the kind (GF_WAVE) now and then: another kind of drum) */
+static const uint8_t ST_GF_WT[GF_N]={5,5,2,5,5,1,5, 2,5,3,2,2,5,2,4,2, 4,3,2,2,2,0};   /* (weights: explore kinds (GF_WAVE/GF_FORM),
+                                                  * pitch, sweep, lengths, noise colour, bits/crush, and mix richly!) */
 static int stattic_dna_mutate(uint32_t cat,st_gene_t *g,uint32_t n,uint32_t *r)
 {
     st_gene_t o=*g;

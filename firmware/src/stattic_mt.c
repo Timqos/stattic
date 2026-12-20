@@ -27,7 +27,7 @@ typedef struct {
     int32_t f1, f2, e1, e2;                       /* noise filter, EQ band: states (dsp.c's trapezoidal SVF) */
     int16_t a1, a2, a3, fk, ea1, ea2, ea3, eg;    /* their coefficients (Q13), damping (Q12), the band's gain (Q12) */
     int16_t mo, mn, drive, gain;
-    int32_t rnd, lg, dcx, dcy, held;
+    int32_t rnd, lg, dcx, dcy, held, clp;
     uint32_t tph, tinc, lfsr, cacc, cinc;         /* bit formula's time, the LFSR's clock */
     uint16_t blk, oatk, natk, ngap;
     uint8_t wave, pmode, fmode, nenv, nsrc, form, p1, p2, p3, cbits, chold, holdn, bursts;
@@ -160,12 +160,13 @@ static int mt_render(mtv_t *s, int32_t *out, uint32_t n)
             s->e2 = clamp(2 * v2 - s->e2, -150000, 150000);
             x = clamp(x + ((v1 * s->eg) >> 12), -65536, 65535);
         }
-        if (s->cbits) {                               /* (Fractal Bits: fewer bits, held samples) */
+        if (s->cbits) {                               /* (warm lo-fi / 8-bit crush + 1-pole anti-screech smoothing) */
             if (!s->holdn--) {
                 s->holdn = s->chold;
                 s->held = (x >> s->cbits) << s->cbits;
             }
-            x = s->held;
+            s->clp += (s->held - s->clp) >> 1;        /* smooth staircase edges: SP-1200/GameBoy warmth, never harsh */
+            x = s->clp;
         }
         {
             int32_t y = x - s->dcx + ((s->dcy * 32604) >> 15);   /* DC blocker (~35 Hz) */
