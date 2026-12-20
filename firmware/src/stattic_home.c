@@ -113,20 +113,17 @@ static void stattic_page_body(uint32_t page)
 {
     uint32_t k=song.sel;track_t *t=TSEL;
     if(page<3u){
-        uint16_t tcol=TE_COL[k&3u];
-        cv_rect(8,34,36,21,tcol);stattic_text(14,37,ST_ROLES[stattic_home_role(k)],T_INK,11,15,2);
-        char name[20];stattic_sound_name(t,name);
-        if(k==2u){
-            stattic_text(49,37,t->p[SN_PLAY_MODE]?"N":"A",T_THEME,9,14,1);
-            snow_text(63,41,name,T_TEXT,13);
-        }else snow_text(50,41,name,T_TEXT,14);
-        char pat[4]="P";fmt_int(pat+1,(int32_t)stattic_pattern_current(k)+1);
-        cv_frame(148,34,30,21,T_THEME);stattic_text(153,37,pat,T_THEME,9,14,2);
-        static const char *const pgtag[3]={"GEN","SYN","MIX"};
-        cv_rect(182,34,50,21,SC_PANEL);cv_frame(182,34,50,21,SC_DIM);
-        snow_text(186,41,pgtag[page],T_THEME,3);
-        {char pg[4]="1/7";pg[0]=(char)('1'+page);pg[2]=(char)('0'+SN_HOME_COUNT);snow_text(209,41,pg,T_MID,3);}
         uint32_t ak=(page==SN_HOME_SYNTH?stattic_macro[k]:stattic_focus[page])&3u;
+        uint16_t tcol=TE_COL[k&3u];
+        /* BIG BOLD HEADER (y = 33..60): Giant Track Badge + Giant Active Knob Name + Giant P1 */
+        cv_rect(6,33,48,27,tcol);sc_px_text_c(30,37,ST_ROLES[stattic_home_role(k)],T_INK,3,3,2);
+        char hdr[12]="K1 ";hdr[1]=(char)('1'+ak);str_cpy(hdr+3,sc_knob_name(t,page,ak),sizeof hdr-3);
+        sc_px_text(60,39,hdr,T_TEXT,2,2,8);
+        static const char *const pgc[3]={"G","S","M"};
+        char pat[4]="P";fmt_int(pat+1,(int32_t)stattic_pattern_current(k)+1);
+        cv_frame(162,33,38,27,T_THEME);sc_px_text_c(181,39,pat,T_THEME,2,2,2);
+        cv_rect(204,33,30,27,SC_PANEL);cv_frame(204,33,30,27,SC_DIM);
+        sc_px_text_c(219,39,pgc[page],T_THEME,2,2,1);
         stattic_scene_draw(page,k,t,ak);
     }else if(page==3u){
         stattic_text(16,37,"PATTERN SW",T_THEME,12,17,10);stattic_small_icon(2,166,34);

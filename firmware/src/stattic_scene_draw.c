@@ -1,13 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-only
- * STATTIC PIXEL LAB: retro pixel-art rotary knob dock + dedicated per-knob
- * animated CRT parameter windows for HOME pages 1..3 (GEN, SYNTH, MIX).
- * Pure integer math, tile-safe (cv_oy), zero extra framebuffer, 20 Hz. */
+ * STATTIC BIG PIXEL LAB: chunky, ultra-readable retro pixel UI for the 1.3" 240x240 FM-1 display.
+ * Every knob (K1..K4) opens its OWN full-screen chunky pixel page with:
+ *   - Giant 92x92 animated rotary knob (or full-width chunky sequencer/radar on GEN)
+ *   - Huge 2x/3x integer-scaled retro pixel text & giant value/delta readouts
+ *   - Chunky 3x3/4x4 live audio-reactive parameter animation
+ *   - Bold 4-knob indicator strip along the bottom
+ * Zero microscopic 5x7 text on HOME 1..3. Pure integer math, tile-safe (cv_oy), 20 Hz. */
 
 #define SC_PANEL  RGB(12, 16, 22)
-#define SC_GRID   RGB(28, 34, 46)
-#define SC_DIM    RGB(62, 70, 84)
-#define SC_KNOB   RGB(20, 24, 32)
-#define SC_RIM    RGB(96, 108, 126)
+#define SC_GRID   RGB(26, 32, 44)
+#define SC_DIM    RGB(66, 76, 92)
+#define SC_KNOB   RGB(20, 24, 34)
+#define SC_RIM    RGB(108, 120, 140)
 #define SC_AMBER  RGB(255, 198, 48)
 #define SC_MINT   RGB(68, 240, 172)
 #define SC_CORAL  RGB(255, 92, 120)
@@ -17,63 +21,80 @@
 static inline int32_t sc_sin256(int32_t a) { return sine_i((uint32_t)(a & 255) << 24) >> 7; }
 static inline int32_t sc_cos256(int32_t a) { return sine_i((uint32_t)((a + 64) & 255) << 24) >> 7; }
 
-static UI_SMALL void sc_blk2(int32_t x, int32_t y, uint16_t c) { cv_rect(x, y, 2, 2, c); }
-
-static UI_SMALL void sc_line2(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+/* Crisp integer-scaled retro pixel font (every dot = sx x sy solid block, zero broken gaps!) */
+static UI_SMALL int32_t sc_px_text(int32_t x, int32_t y, const char *s, uint16_t ink, int32_t sx, int32_t sy, uint32_t max)
 {
-    cv_line(x0, y0, x1, y1, c);
-    int32_t dx = x1 > x0 ? x1 - x0 : x0 - x1;
-    int32_t dy = y1 > y0 ? y1 - y0 : y0 - y1;
-    if (dx >= dy) cv_line(x0, y0 + 1, x1, y1 + 1, c);
-    else cv_line(x0 + 1, y0, x1 + 1, y1, c);
+    int32_t adv = 5 * sx + sx;
+    for (uint32_t n = 0; *s && n < max; n++, x += adv) {
+        uint32_t c = (uint8_t)*s++;
+        if (c >= 'a' && c <= 'z') c -= 32u;
+        if (c < 32u || c > 95u) c = '?';
+        for (int32_t r = 0; r < 7; r++) {
+            uint8_t row = SN_FONT[c - 32u][r];
+            if (!row) continue;
+            for (int32_t b = 0; b < 5; b++)
+                if ((row >> (4 - b)) & 1u)
+                    cv_rect(x + b * sx, y + r * sy, sx, sy, ink);
+        }
+    }
+    return x;
 }
 
-static UI_SMALL void sc_dither(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
+static UI_SMALL void sc_px_text_c(int32_t cx, int32_t y, const char *s, uint16_t ink, int32_t sx, int32_t sy, uint32_t max)
+{
+    uint32_t n = str_len(s);
+    if (n > max) n = max;
+    int32_t w = n ? (int32_t)n * (6 * sx) - sx : 0;
+    sc_px_text(cx - w / 2, y, s, ink, sx, sy, max);
+}
+
+static UI_SMALL void sc_px_text_r(int32_t rx, int32_t y, const char *s, uint16_t ink, int32_t sx, int32_t sy, uint32_t max)
+{
+    uint32_t n = str_len(s);
+    if (n > max) n = max;
+    int32_t w = n ? (int32_t)n * (6 * sx) - sx : 0;
+    sc_px_text(rx - w, y, s, ink, sx, sy, max);
+}
+
+/* Chunky 3px thick retro pixel line */
+static UI_SMALL void sc_line3(int32_t x0, int32_t y0, int32_t x1, int32_t y1, uint16_t c)
+{
+    cv_line(x0, y0, x1, y1, c);
+    cv_line(x0, y0 + 1, x1, y1 + 1, c);
+    cv_line(x0 + 1, y0, x1 + 1, y1, c);
+    cv_line(x0 + 1, y0 + 1, x1 + 1, y1 + 1, c);
+}
+
+static UI_SMALL void sc_dither2(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t c)
 {
     if (w <= 0 || h <= 0) return;
-    int32_t y1 = y + h, x1 = x + w;
-    for (int32_t py = y; py < y1; py++) {
-        if ((uint32_t)(py + cv_oy) >= cv_h) continue;
-        for (int32_t px = x + ((py ^ x) & 1); px < x1; px += 2)
-            cv_pset(px, py, c);
+    int32_t x1 = x + w, y1 = y + h;
+    for (int32_t py = y; py < y1; py += 2) {
+        if ((uint32_t)(py + cv_oy) >= cv_h && (uint32_t)(py + 1 + cv_oy) >= cv_h) continue;
+        for (int32_t px = x + (((py >> 1) & 1) << 1); px < x1; px += 4)
+            cv_rect(px, py, 2, 2, c);
     }
 }
 
-static UI_SMALL void sc_text_c(int32_t cx, int32_t y, const char *s, uint16_t c, uint32_t max)
-{
-    uint32_t n = str_len(s);
-    if (n > max) n = max;
-    int32_t w = n ? (int32_t)(n * 6u - 1u) : 0;
-    snow_text(cx - w / 2, y, s, c, max);
-}
-
-static UI_SMALL void sc_text_r(int32_t rx, int32_t y, const char *s, uint16_t c, uint32_t max)
-{
-    uint32_t n = str_len(s);
-    if (n > max) n = max;
-    int32_t w = n ? (int32_t)(n * 6u - 1u) : 0;
-    snow_text(rx - w, y, s, c, max);
-}
-
-static UI_SMALL void sc_bevel_box(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t fill, uint16_t edge, uint16_t corner)
+static UI_SMALL void sc_bevel_big(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t fill, uint16_t edge, uint16_t corner)
 {
     cv_rect(x, y, w, h, fill);
     cv_frame(x, y, w, h, edge);
-    /* Crisp 8-bit L-shaped corner brackets */
-    cv_rect(x, y, 5, 2, corner); cv_rect(x, y, 2, 5, corner);
-    cv_rect(x + w - 5, y, 5, 2, corner); cv_rect(x + w - 2, y, 2, 5, corner);
-    cv_rect(x, y + h - 2, 5, 2, corner); cv_rect(x, y + h - 5, 2, 5, corner);
-    cv_rect(x + w - 5, y + h - 2, 5, 2, corner); cv_rect(x + w - 2, y + h - 5, 2, 5, corner);
+    cv_frame(x + 1, y + 1, w - 2, h - 2, edge);
+    /* Bold 8-bit corner brackets */
+    cv_rect(x, y, 8, 3, corner); cv_rect(x, y, 3, 8, corner);
+    cv_rect(x + w - 8, y, 8, 3, corner); cv_rect(x + w - 3, y, 3, 8, corner);
+    cv_rect(x, y + h - 3, 8, 3, corner); cv_rect(x, y + h - 8, 3, 8, corner);
+    cv_rect(x + w - 8, y + h - 3, 8, 3, corner); cv_rect(x + w - 3, y + h - 8, 3, 8, corner);
 }
 
-static UI_SMALL void sc_arrow(int32_t x, int32_t y, int dir, uint16_t c)
+/* Chunky retro directional spin arrow (10x15 px) */
+static UI_SMALL void sc_big_arrow(int32_t x, int32_t y, int dir, uint16_t c)
 {
-    if (dir > 0) {
-        cv_rect(x, y - 3, 1, 7, c); cv_rect(x + 1, y - 2, 1, 5, c);
-        cv_rect(x + 2, y - 1, 1, 3, c); cv_pset(x + 3, y, c);
-    } else {
-        cv_rect(x + 3, y - 3, 1, 7, c); cv_rect(x + 2, y - 2, 1, 5, c);
-        cv_rect(x + 1, y - 1, 1, 3, c); cv_pset(x, y, c);
+    for (int32_t k = 0; k < 6; k++) {
+        int32_t px = dir > 0 ? x + k * 2 : x + (5 - k) * 2;
+        int32_t hh = 13 - k * 2;
+        cv_rect(px, y - hh / 2, 2, hh, c);
     }
 }
 
@@ -94,7 +115,7 @@ static UI_SMALL uint32_t sc_param_id(const track_t *t, uint32_t page, uint32_t k
 static UI_SMALL int sc_is_bipolar(const track_t *t, uint32_t page, uint32_t knob)
 {
     if (page == SN_HOME_MIX) return knob >= 1u;
-    if (page == SN_HOME_SYNTH && is_drum(t) && knob == 2u) return 1; /* DR BEND centered at 64 */
+    if (page == SN_HOME_SYNTH && is_drum(t) && knob == 2u) return 1;
     return 0;
 }
 
@@ -107,58 +128,42 @@ static UI_SMALL int32_t sc_knob_pct(const track_t *t, uint32_t page, uint32_t kn
     return (int32_t)((stattic_param_position(t, id) + 5u) / 10u);
 }
 
-static UI_SMALL void sc_fmt_knob_val(char *b, uint32_t bsz, const track_t *t, uint32_t page, uint32_t knob)
+static UI_SMALL void sc_fmt_val(char *b, uint32_t bsz, const track_t *t, uint32_t page, uint32_t knob)
 {
     if (page == SN_HOME_GEN) {
         if (sc.knob_pulse[knob] && sc.knob_delta[knob]) {
-            str_cpy(b, sc.knob_delta[knob] > 0 ? "MUT>" : "<BCK", bsz);
+            str_cpy(b, sc.knob_delta[knob] > 0 ? "NEXT" : "BACK", bsz);
             return;
         }
-        if (is_drum(t)) {
-            static const char *const tag[4] = {"K/S", "H/P", "FM1", "FM2"};
-            str_cpy(b, tag[knob & 3u], bsz);
-        } else {
-            static const char *const tag[4] = {"PTN", "FM", "MOD", "FX"};
-            str_cpy(b, (t == &trk[0] && knob == 3u) ? "LCK" : tag[knob & 3u], bsz);
-        }
+        str_cpy(b, "TURN", bsz);
         return;
     }
     uint32_t id = sc_param_id(t, page, knob);
     int32_t v = stattic_base_value(t, id);
     if (id == P_PAN) {
-        if (v == 0) { str_cpy(b, "C", bsz); return; }
-        b[0] = v < 0 ? 'L' : 'R';
-        fmt_int(b + 1, v < 0 ? -v : v);
-        return;
+        if (v == 0) { str_cpy(b, "CTR", bsz); return; }
+        b[0] = v < 0 ? 'L' : 'R'; fmt_int(b + 1, v < 0 ? -v : v); return;
     }
     if (id == SN_DJ_FILTER) {
         if (v == 0) { str_cpy(b, "OFF", bsz); return; }
-        b[0] = v < 0 ? 'L' : 'H';
-        b[1] = 'P';
-        fmt_int(b + 2, v < 0 ? -v : v);
-        return;
+        b[0] = v < 0 ? 'L' : 'H'; b[1] = 'P'; fmt_int(b + 2, v < 0 ? -v : v); return;
     }
     if (id == SN_WIDTH) {
         if (v == 0) { str_cpy(b, "STD", bsz); return; }
         if (v < -48) { str_cpy(b, "MNO", bsz); return; }
-        b[0] = v > 0 ? '+' : '-';
-        fmt_int(b + 1, v < 0 ? -v : v);
-        return;
+        b[0] = v > 0 ? '+' : '-'; fmt_int(b + 1, v < 0 ? -v : v); return;
     }
     if (page == SN_HOME_SYNTH && is_drum(t) && knob == 2u) {
         int32_t d = v - 64;
         if (d == 0) { str_cpy(b, "0", bsz); return; }
-        b[0] = d > 0 ? '+' : '-';
-        fmt_int(b + 1, d < 0 ? -d : d);
-        return;
+        b[0] = d > 0 ? '+' : '-'; fmt_int(b + 1, d < 0 ? -d : d); return;
     }
-    int32_t pct = sc_knob_pct(t, page, knob);
-    fmt_int(b, pct);
+    fmt_int(b, sc_knob_pct(t, page, knob));
     uint32_t n = str_len(b);
     if (n + 1u < bsz) { b[n] = '%'; b[n + 1u] = 0; }
 }
 
-static UI_SMALL const char *sc_knob_short_name(const track_t *t, uint32_t page, uint32_t knob)
+static UI_SMALL const char *sc_knob_name(const track_t *t, uint32_t page, uint32_t knob)
 {
     knob &= 3u;
     if (page == SN_HOME_GEN) {
@@ -185,1011 +190,521 @@ static UI_SMALL const char *sc_knob_short_name(const track_t *t, uint32_t page, 
     return n[knob];
 }
 
-static UI_SMALL const char *sc_knob_title(const track_t *t, uint32_t page, uint32_t knob)
+/* ============================================================================
+ * GIANT 92x92 CHUNKY RETRO PIXEL ROTARY KNOB (for SYNTH & MIX pages!)
+ * Centered at (cx, cy), outer LED ring r = 42, beveled knob cap r = 27
+ * ============================================================================ */
+static UI_SMALL void sc_draw_giant_knob(int32_t cx, int32_t cy, const track_t *t, uint32_t page, uint32_t ak, uint16_t acc)
 {
-    knob &= 3u;
-    if (page == SN_HOME_GEN) {
-        if (is_drum(t)) {
-            static const char *const n[4] = {"RHYTHM K/S", "RHYTHM H/P", "DRUM FM K/S", "DRUM FM H/P"};
-            return n[knob];
+    int32_t pct = clamp(sc_knob_pct(t, page, ak), 0, 100);
+    int bip = sc_is_bipolar(t, page, ak);
+    int turning = sc.knob_pulse[ak] > 0u;
+    int32_t needle_ang = 96 + (pct * 192) / 100;
+
+    /* 15 BIG 5x5 chunky LED arc blocks around the rotary dial (r = 41) */
+    for (int32_t seg = 0; seg < 15; seg++) {
+        int32_t spct = seg * 100 / 14;
+        int32_t a = 96 + (seg * 192) / 14;
+        int32_t px = cx + (sc_cos256(a) * 41) / 256;
+        int32_t py = cy + (sc_sin256(a) * 41) / 256;
+        int lit = bip ? ((pct >= 50) ? (spct >= 50 && spct <= pct) : (spct <= 50 && spct >= pct))
+                      : (spct <= pct);
+        uint16_t col = lit ? (turning ? SC_MINT : acc) : SC_GRID;
+        if (bip && seg == 7) col = T_TEXT;
+        cv_rect(px - 3, py - 3, 6, 6, col);
+        if (lit) cv_rect(px - 1, py - 1, 2, 2, T_TEXT);
+    }
+
+    /* Giant chunky beveled pixel rotary knob cap (r = 26) */
+    for (int32_t dy = -26; dy <= 26; dy += 2) {
+        if ((uint32_t)(cy + dy + cv_oy) >= cv_h && (uint32_t)(cy + dy + 1 + cv_oy) >= cv_h) continue;
+        for (int32_t dx = -26; dx <= 26; dx += 2) {
+            int32_t d2 = dx * dx + dy * dy;
+            if (d2 > 680) continue;
+            uint16_t col = SC_KNOB;
+            if (d2 >= 500) col = (dx + dy < 0) ? (turning ? T_TEXT : SC_RIM) : SC_DIM;
+            else if (d2 >= 360 && ((dx ^ dy) & 4)) col = SC_PANEL;
+            cv_rect(cx + dx, cy + dy, 2, 2, col);
         }
-        static const char *const n[4] = {"GEN SEQ", "GEN SOUND", "GEN LFO", "GEN FX"};
-        return (t == &trk[0] && knob == 3u) ? "GEN LOCKS" : n[knob];
     }
-    if (page == SN_HOME_MIX) {
-        static const char *const n[4] = {"VOLUME", "STEREO PAN", "DJ FILTER", "STEREO WDT"};
-        return n[knob];
+
+    /* Thick 4px rotating pixel pointer needle + glowing center axle */
+    int32_t nx = cx + (sc_cos256(needle_ang) * 23) / 256;
+    int32_t ny = cy + (sc_sin256(needle_ang) * 23) / 256;
+    sc_line3(cx - 1, cy - 1, nx - 1, ny - 1, turning ? SC_MINT : T_TEXT);
+    cv_rect(cx - 4, cy - 4, 8, 8, acc);
+    cv_rect(cx - 2, cy - 2, 4, 4, T_TEXT);
+
+    /* Big flashing spin direction arrow beside the knob */
+    if (turning) {
+        int dir = sc.knob_dir[ak];
+        uint16_t acol = dir > 0 ? SC_MINT : SC_CORAL;
+        sc_big_arrow(dir > 0 ? cx + 38 : cx - 49, cy + 32, dir, acol);
     }
-    return track_desc(t, sc_param_id(t, page, knob))->label;
+
+    /* HUGE 2x/3x value readout right below the giant knob! */
+    char vbuf[8];
+    sc_fmt_val(vbuf, sizeof vbuf, t, page, ak);
+    uint32_t vn = str_len(vbuf);
+    int32_t sx = vn <= 3u ? 3 : 2;
+    int32_t sy = vn <= 3u ? 3 : 3;
+    sc_px_text_c(cx, cy + 48, vbuf, T_TEXT, sx, sy, 5);
 }
 
 /* ============================================================================
- * HERO STAGE: 14+ DEDICATED PER-KNOB RETRO PIXEL ANIMATION PAGES
- * Stage rect: x = 12..227 (w = 216), y = 78..161 (h = 84)
+ * RIGHT-SIDE CHUNKY LIVE VISUALIZER FOR SYNTH & MIX (x = 120..228, y = 72..208)
  * ============================================================================ */
-#define STG_X  12
-#define STG_Y  78
-#define STG_W  216
-#define STG_H  83
+#define VX 120
+#define VY 74
+#define VW 108
+#define VH 134
 
-/* --- GEN DR K1: 16-step Kick & Snare Pixel Sequencer + Mutation Ripple --- */
-static UI_SMALL void sc_vis_dr_rtm_ks(const track_t *t, uint16_t acc)
+static UI_SMALL void sc_big_delta_badge(int32_t rx, int32_t y, uint32_t page, uint32_t ak)
 {
-    uint32_t now = sc_step_now(t), bar = (now >> 4) & 3u, ph = now & 15u;
-    int pend = stattic_change[TRK_DRUM].armed && (stattic_change[TRK_DRUM].what & ST_CHANGE_PATTERN);
-    const dstep_t *base = pend ? stattic_change[TRK_DRUM].value.pattern.drum : TDRUM->dstep;
-    const dstep_t *ds = &base[bar * 16u];
-    uint32_t khits = 0, shits = 0;
+    int32_t d = sc.knob_delta[ak & 3u];
+    if (!d) return;
+    char dbuf[8];
+    if (page == SN_HOME_GEN) str_cpy(dbuf, d > 0 ? ">>" : "<<", sizeof dbuf);
+    else { dbuf[0] = d > 0 ? '+' : '-'; fmt_int(dbuf + 1, d < 0 ? -d : d); }
+    uint16_t col = d > 0 ? SC_MINT : SC_CORAL;
+    uint32_t n = str_len(dbuf);
+    int32_t w = (int32_t)n * 12 + 8;
+    cv_rect(rx - w, y, w, 20, col);
+    sc_px_text(rx - w + 5, y + 3, dbuf, T_INK, 2, 2, 4);
+}
 
-    snow_text(STG_X + 2, STG_Y + 6, "KD", acc, 2);
-    snow_text(STG_X + 2, STG_Y + 34, "SD", SC_AMBER, 2);
-
-    int32_t ripple = sc.knob_pulse[0] ? (sc.knob_dir[0] > 0 ? (int32_t)(16u - sc.knob_pulse[0]) : (int32_t)sc.knob_pulse[0]) : -99;
-
-    for (uint32_t s = 0; s < 16u; s++) {
-        int32_t cx = STG_X + 18 + (int32_t)s * 12;
-        int play = song.playing && (s == ph);
-        int rip = (ripple >= 0 && ((int32_t)s == ripple || (int32_t)s == ripple - 1));
-
-        uint32_t klv = 0, slv = 0, srat = 0;
-        for (uint32_t l = 0; l < 16u; l++) {
-            if (!dstep_has(&ds[s], l)) continue;
-            uint32_t lv = dstep_lvl(&ds[s], l) + 1u;
-            if (ST_LANE_CATEGORY[l] == 0u) { if (lv > klv) klv = lv; }
-            else if (ST_LANE_CATEGORY[l] == 1u) { if (lv > slv) slv = lv; if (dstep_rat(&ds[s], l)) srat = 1u; }
-        }
-        if (klv) khits++;
-        if (slv) shits++;
-
-        /* Beat column markers */
-        if ((s & 3u) == 0u) cv_rect(cx + 4, STG_Y + 1, 2, 2, SC_DIM);
-
-        /* Kick block */
-        cv_frame(cx, STG_Y + 5, 10, 22, play ? T_TEXT : (rip ? SC_MINT : SC_DIM));
-        if (klv) {
-            int32_t bh = 5 + (int32_t)klv * 4;
-            if (bh > 18) bh = 18;
-            cv_rect(cx + 2, STG_Y + 25 - bh, 6, bh, play ? T_TEXT : acc);
-            if (klv >= 3u) cv_rect(cx + 2, STG_Y + 25 - bh, 6, 2, T_TEXT);
-        } else if (rip) {
-            sc_dither(cx + 2, STG_Y + 7, 6, 18, SC_GRID);
-        }
-
-        /* Snare block */
-        cv_frame(cx, STG_Y + 32, 10, 22, play ? T_TEXT : (rip ? SC_MINT : SC_DIM));
-        if (slv) {
-            int32_t bh = 5 + (int32_t)slv * 4;
-            if (bh > 18) bh = 18;
-            if (srat) {
-                cv_rect(cx + 2, STG_Y + 52 - bh, 2, bh, play ? T_TEXT : SC_AMBER);
-                cv_rect(cx + 6, STG_Y + 52 - bh, 2, bh, play ? T_TEXT : SC_AMBER);
-            } else {
-                cv_rect(cx + 2, STG_Y + 52 - bh, 6, bh, play ? T_TEXT : SC_AMBER);
+static UI_SMALL void sc_vis_right_synth(const track_t *t, uint32_t ak, uint16_t acc)
+{
+    int32_t midy = VY + 62;
+    if (is_drum(t)) {
+        if (ak == 0u) { /* DR FILTER: chunky LP curve */
+            int32_t flt = clamp(t->p[P_E1], 0, 127);
+            int32_t cut = VX + 16 + (flt * (VW - 28)) / 127;
+            int32_t y0 = VY + 104, top = VY + 34;
+            cv_rect(VX + 4, y0, VW - 8, 3, SC_DIM);
+            sc_dither2(cut, top, VX + VW - 4 - cut, y0 - top, SC_GRID);
+            sc_line3(VX + 4, top, cut - 8, top, acc);
+            sc_line3(cut - 8, top, cut, top - 10, SC_AMBER);
+            sc_line3(cut, top - 10, clamp(cut + 24, VX + 4, VX + VW - 4), y0, acc);
+            cv_rect(cut - 4, top - 14, 9, 9, T_TEXT);
+            sc_px_text_c(VX + VW / 2, VY + 114, "LOWPASS", acc, 2, 2, 7);
+        } else if (ak == 1u) { /* DR DRIVE: chunky S-curve + saturation bars */
+            int32_t drv = clamp(t->p[P_E2], 0, 127);
+            int32_t cx = VX + VW / 2, cy = VY + 56, sz = 36;
+            cv_frame(cx - sz, cy - sz, sz * 2, sz * 2, SC_DIM);
+            cv_rect(cx - sz, cy, sz * 2, 2, SC_GRID);
+            cv_rect(cx, cy - sz, 2, sz * 2, SC_GRID);
+            int32_t gain = 128 + drv * 3, px = cx - sz + 4, py = cy;
+            for (int32_t i = -32; i <= 32; i += 4) {
+                int32_t v = (i * gain) >> 7, av = v < 0 ? -v : v;
+                if (av > 18) { int32_t ex = av - 18; av = 18 + (ex * 14) / (ex + 16); v = v < 0 ? -av : av; }
+                int32_t x = cx + i, y = cy - clamp(v, -32, 32);
+                if (i > -32) sc_line3(px, py, x, y, drv > 80 ? SC_CORAL : SC_AMBER);
+                px = x; py = y;
             }
-        } else if (rip) {
-            sc_dither(cx + 2, STG_Y + 34, 6, 18, SC_GRID);
-        }
-
-        if (play) cv_rect(cx + 3, STG_Y + 57, 4, 3, T_TEXT);
-    }
-
-    /* Bottom status bar */
-    char info[32];
-    str_cpy(info, "BAR ", sizeof info);
-    fmt_int(info + str_len(info), (int32_t)bar + 1);
-    str_cpy(info + str_len(info), "/4  K:", sizeof info - str_len(info));
-    fmt_int(info + str_len(info), (int32_t)khits);
-    str_cpy(info + str_len(info), " S:", sizeof info - str_len(info));
-    fmt_int(info + str_len(info), (int32_t)shits);
-    snow_text(STG_X + 4, STG_Y + 67, info, T_MID, 22);
-    if (stattic_change[TRK_DRUM].armed && (stattic_change[TRK_DRUM].what & ST_CHANGE_PATTERN))
-        sc_text_r(STG_X + STG_W - 4, STG_Y + 67, "NEXT BAR", SC_MINT, 10);
-    else
-        sc_text_r(STG_X + STG_W - 4, STG_Y + 67, "16TH GRID", SC_DIM, 10);
-}
-
-/* --- GEN DR K2: Polyrhythm Radar Circle + Hat/Perc Step Lanes --- */
-static UI_SMALL void sc_vis_dr_rtm_hp(const track_t *t, uint16_t acc)
-{
-    uint32_t now = sc_step_now(t), bar = (now >> 4) & 3u, ph = now & 15u;
-    int pend = stattic_change[TRK_DRUM].armed && (stattic_change[TRK_DRUM].what & ST_CHANGE_PATTERN);
-    const dstep_t *base = pend ? stattic_change[TRK_DRUM].value.pattern.drum : TDRUM->dstep;
-    const dstep_t *ds = &base[bar * 16u];
-
-    /* Left: Retro Euclidean/Polyrhythm Radar (cx = STG_X + 42, cy = STG_Y + 41, r = 32) */
-    int32_t cx = STG_X + 44, cy = STG_Y + 41;
-    for (int32_t a = 0; a < 256; a += 8) {
-        cv_pset(cx + (sc_cos256(a) * 32) / 256, cy + (sc_sin256(a) * 32) / 256, SC_DIM);
-        cv_pset(cx + (sc_cos256(a) * 19) / 256, cy + (sc_sin256(a) * 19) / 256, SC_GRID);
-    }
-    /* Radar clock sweep arm */
-    int32_t sa = 192 + (int32_t)ph * 16;
-    if (song.playing) cv_line(cx, cy, cx + (sc_cos256(sa) * 30) / 256, cy + (sc_sin256(sa) * 30) / 256, SC_MINT);
-
-    /* Pulse ring on turn */
-    if (sc.knob_pulse[1]) {
-        int32_t rr = 6 + (int32_t)(16u - sc.knob_pulse[1]) * 2;
-        if (rr <= 34) {
-            for (int32_t a = 0; a < 256; a += 16)
-                cv_pset(cx + (sc_cos256(a) * rr) / 256, cy + (sc_sin256(a) * rr) / 256, SC_MINT);
-        }
-    }
-
-    uint32_t hhits = 0, phits = 0;
-    for (uint32_t s = 0; s < 16u; s++) {
-        uint32_t hlv = 0, plv = 0, hrat = 0;
-        for (uint32_t l = 0; l < 16u; l++) {
-            if (!dstep_has(&ds[s], l)) continue;
-            uint32_t lv = dstep_lvl(&ds[s], l) + 1u;
-            if (ST_LANE_CATEGORY[l] == 2u) { if (lv > hlv) hlv = lv; if (dstep_rat(&ds[s], l)) hrat = 1u; }
-            else if (ST_LANE_CATEGORY[l] == 3u) { if (lv > plv) plv = lv; }
-        }
-        int32_t a = 192 + (int32_t)s * 16;
-        int play = song.playing && (s == ph);
-        if (hlv) {
-            hhits++;
-            int32_t px = cx + (sc_cos256(a) * 32) / 256, py = cy + (sc_sin256(a) * 32) / 256;
-            sc_blk2(px - 1, py - 1, play ? T_TEXT : acc);
-            if (hlv >= 3u) cv_rect(px - 2, py - 2, 4, 4, play ? T_TEXT : acc);
-        }
-        if (plv) {
-            phits++;
-            int32_t px = cx + (sc_cos256(a) * 19) / 256, py = cy + (sc_sin256(a) * 19) / 256;
-            sc_blk2(px - 1, py - 1, play ? T_TEXT : SC_AMBER);
-        }
-
-        /* Right: compact 16-step HAT & PERC lanes */
-        int32_t rx = STG_X + 94 + (int32_t)s * 7;
-        cv_rect(rx, STG_Y + 20, 5, 16, SC_GRID);
-        if (hlv) {
-            int32_t h = 4 + (int32_t)hlv * 3;
-            cv_rect(rx, STG_Y + 36 - h, hrat ? 2 : 5, h, play ? T_TEXT : acc);
-            if (hrat) cv_rect(rx + 3, STG_Y + 36 - h, 2, h, play ? T_TEXT : SC_MINT);
-        }
-        cv_rect(rx, STG_Y + 48, 5, 16, SC_GRID);
-        if (plv) {
-            int32_t h = 4 + (int32_t)plv * 3;
-            cv_rect(rx, STG_Y + 64 - h, 5, h, play ? T_TEXT : SC_AMBER);
-        }
-        if (play) cv_rect(rx + 1, STG_Y + 67, 3, 2, T_TEXT);
-    }
-
-    snow_text(STG_X + 94, STG_Y + 8, "HAT POLY", acc, 10);
-    snow_text(STG_X + 94, STG_Y + 39, "MICRO PERC", SC_AMBER, 10);
-    char b[16];
-    str_cpy(b, "H:", sizeof b); fmt_int(b + str_len(b), (int32_t)hhits);
-    str_cpy(b + str_len(b), " P:", sizeof b - str_len(b)); fmt_int(b + str_len(b), (int32_t)phits);
-    sc_text_r(STG_X + STG_W - 4, STG_Y + 72, b, T_MID, 12);
-}
-
-/* --- GEN DR K3: Dual FM Drum Scope (Kick Pitch-Drop + Snare Metallic Noise) --- */
-static UI_SMALL void sc_vis_dr_snd_ks(uint16_t acc)
-{
-    uint32_t kdna = stattic_drum_dna[0], sdna = stattic_drum_dna[3];
-    uint32_t k_pitch = 16u + (kdna & 31u);
-    uint32_t k_dec = 12u + ((kdna >> 6) & 31u);
-    uint32_t s_tone = 12u + (sdna & 31u);
-    uint32_t s_noise = 16u + ((sdna >> 8) & 31u);
-    int flash = (sc.trig[TRK_DRUM] > 3u || sc.knob_pulse[2] > 6u);
-
-    /* Divider */
-    cv_rect(STG_X + 108, STG_Y + 4, 1, STG_H - 8, SC_DIM);
-    snow_text(STG_X + 4, STG_Y + 4, "KICK FM", acc, 8);
-    snow_text(STG_X + 114, STG_Y + 4, "SNARE FM", SC_AMBER, 8);
-
-    /* Left: Kick pitch-drop sub waveform */
-    int32_t midy = STG_Y + 46;
-    cv_rect(STG_X + 4, midy, 98, 1, SC_GRID);
-    int32_t px = STG_X + 4, py = midy;
-    uint32_t ph = sc.frame * 6u;
-    for (int32_t i = 0; i < 96; i += 2) {
-        int32_t env = 28 - (i * 28) / (int32_t)(28u + k_dec * 2u);
-        if (env < 0) env = 0;
-        uint32_t freq = 22u + (k_pitch * (uint32_t)(96 - i)) / 96u;
-        ph += freq;
-        int32_t y = midy - (sc_sin256((int32_t)ph) * env) / 256;
-        if (i > 0) sc_line2(px, py, STG_X + 4 + i, y, flash ? T_TEXT : acc);
-        px = STG_X + 4 + i; py = y;
-    }
-
-    /* Right: Snare metallic burst + dither noise cloud */
-    cv_rect(STG_X + 114, midy, 98, 1, SC_GRID);
-    px = STG_X + 114; py = midy;
-    for (int32_t i = 0; i < 96; i += 2) {
-        int32_t env = 26 - (i * 26) / (int32_t)(20u + s_noise * 2u);
-        if (env < 0) env = 0;
-        uint32_t h = st_mix32(sdna ^ (uint32_t)i * 7919u ^ (sc.frame >> 1) * 313u);
-        int32_t nz = (int32_t)(h & 511u) - 256;
-        int32_t body = sc_sin256((int32_t)(i * (int32_t)(s_tone / 2u + 8u)));
-        int32_t sig = (body + nz) / 2;
-        int32_t y = midy - (sig * env) / 256;
-        if (i > 0) cv_line(px, py, STG_X + 114 + i, y, flash ? T_TEXT : SC_AMBER);
-        px = STG_X + 114 + i; py = y;
-    }
-
-    /* Bottom genome bars */
-    cv_rect(STG_X + 4, STG_Y + 74, (int32_t)(20u + (kdna & 63u)), 4, acc);
-    cv_rect(STG_X + 114, STG_Y + 74, (int32_t)(20u + (sdna & 63u)), 4, SC_AMBER);
-}
-
-/* --- GEN DR K4: Metallic FM Hat Comb + Micro-Perc FM Ping --- */
-static UI_SMALL void sc_vis_dr_snd_hp(uint16_t acc)
-{
-    uint32_t hdna = stattic_drum_dna[6], pdna = stattic_drum_dna[9];
-    cv_rect(STG_X + 108, STG_Y + 4, 1, STG_H - 8, SC_DIM);
-    snow_text(STG_X + 4, STG_Y + 4, "FM HAT SPEC", acc, 12);
-    snow_text(STG_X + 114, STG_Y + 4, "MICRO PING", SC_AMBER, 12);
-
-    /* Left: 10 inharmonic metallic FM spectral bars */
-    int hflash = sc.hat_flash > 2u || sc.knob_pulse[3] > 6u;
-    for (uint32_t b = 0; b < 10u; b++) {
-        uint32_t h = st_mix32(hdna ^ (b * 2654435761u) ^ ((sc.frame >> 1) * (hflash ? 97u : 1u)));
-        int32_t bh = 10 + (int32_t)(h % 44u);
-        if (hflash) bh = clamp(bh + 12, 10, 56);
-        int32_t bx = STG_X + 6 + (int32_t)b * 10;
-        for (int32_t seg = 0; seg < bh; seg += 4)
-            cv_rect(bx, STG_Y + 72 - seg, 7, 3, seg > 40 ? T_TEXT : (hflash ? SC_MINT : acc));
-    }
-
-    /* Right: Micro-perc FM impulse + ringing ping */
-    int32_t midy = STG_Y + 46;
-    cv_rect(STG_X + 114, midy, 98, 1, SC_GRID);
-    uint32_t pfreq = 14u + (pdna & 31u);
-    uint32_t pdec = 16u + ((pdna >> 5) & 31u);
-    int32_t px = STG_X + 114, py = midy;
-    for (int32_t i = 0; i < 96; i += 2) {
-        int32_t env = 28 - (i * 28) / (int32_t)(18u + pdec * 2u);
-        if (env < 0) env = 0;
-        int32_t mod = sc_sin256((int32_t)(i * (int32_t)(pfreq + 11u) + (int32_t)sc.frame * 5));
-        int32_t car = sc_sin256((int32_t)(i * (int32_t)pfreq + (mod * env) / 96));
-        int32_t y = midy - (car * env) / 256;
-        if (i > 0) sc_line2(px, py, STG_X + 114 + i, y, sc.knob_pulse[3] > 6u ? T_TEXT : SC_AMBER);
-        px = STG_X + 114 + i; py = y;
-    }
-}
-
-/* --- GEN Melodic K1: Live Retro Pixel Piano-Roll --- */
-static UI_SMALL void sc_vis_mel_seq(const track_t *t, uint16_t acc)
-{
-    uint32_t now = sc_step_now(t), bar = (now >> 4) & 3u, ph = now & 15u;
-    uint32_t tk = (uint32_t)(t - trk);
-    int pend = tk < NTRK && stattic_change[tk].armed && (stattic_change[tk].what & ST_CHANGE_PATTERN);
-    const step_t *base = pend ? stattic_change[tk].value.pattern.step : t->step;
-    const step_t *st = &base[bar * 16u];
-
-    /* Find pitch window in this bar */
-    int32_t lo = 127, hi = 0, hits = 0;
-    for (uint32_t s = 0; s < 16u; s++) {
-        if (st[s].time == ST_NOTE && st[s].n) {
-            hits++;
-            for (uint32_t j = 0; j < st[s].n && j < 4u; j++) {
-                if (st[s].note[j] < lo) lo = st[s].note[j];
-                if (st[s].note[j] > hi) hi = st[s].note[j];
+            for (int32_t b = 0; b < 7; b++) {
+                int on = (drv * 7 / 127) > b;
+                cv_rect(VX + 6 + b * 14, VY + 104, 11, 20, on ? (b > 4 ? SC_CORAL : SC_MINT) : SC_GRID);
+            }
+        } else if (ak == 2u) { /* DR BEND: giant pitch arrow */
+            int32_t d = clamp(t->p[P_E3], 0, 127) - 64;
+            int32_t ty = midy - (d * 40) / 64;
+            uint16_t col = d > 0 ? SC_MINT : (d < 0 ? SC_CORAL : acc);
+            cv_rect(VX + 4, midy, VW - 8, 3, SC_DIM);
+            int32_t px = VX + 10, py = ty;
+            for (int32_t i = 0; i <= 88; i += 8) {
+                int32_t rem = 88 - i, q = (rem * rem) / 88;
+                int32_t y = midy - (d * 40 * q) / (64 * 88);
+                if (i > 0) sc_line3(px, py, VX + 10 + i, y, col);
+                px = VX + 10 + i; py = y;
+            }
+            cv_rect(VX + 6, ty - 5, 10, 10, T_TEXT);
+            sc_px_text_c(VX + VW / 2, VY + 114, d == 0 ? "FLAT" : (d > 0 ? "UP" : "DOWN"), col, 2, 2, 5);
+        } else { /* DR LENGTH: 4 chunky horizontal tails */
+            int32_t len = clamp(t->p[P_E4], 0, 127);
+            static const char *const nm[4] = {"K", "S", "H", "P"};
+            static const uint8_t bw[4] = {74, 52, 42, 62};
+            uint16_t cols[4] = {acc, SC_AMBER, SC_CYAN, SC_MINT};
+            for (uint32_t r = 0; r < 4u; r++) {
+                int32_t ry = VY + 10 + (int32_t)r * 30;
+                sc_px_text(VX + 4, ry + 4, nm[r], cols[r], 2, 2, 1);
+                int32_t w = 14 + ((int32_t)bw[r] * (20 + len)) / 147;
+                if (w > 82) w = 82;
+                cv_rect(VX + 20, ry + 4, w, 14, cols[r]);
+                cv_rect(VX + 20 + w - 4, ry + 4, 4, 14, T_TEXT);
             }
         }
-    }
-    if (lo > hi) { lo = 48; hi = 72; }
-    if (hi - lo < 12) { lo -= 4; hi += 8; }
-
-    /* Horizontal pitch grid lines */
-    for (int32_t row = 0; row < 5; row++)
-        cv_rect(STG_X + 4, STG_Y + 8 + row * 14, STG_W - 8, 1, SC_GRID);
-
-    int32_t rip = sc.knob_pulse[0] ? (sc.knob_dir[0] > 0 ? (int32_t)(16u - sc.knob_pulse[0]) : (int32_t)sc.knob_pulse[0]) : -99;
-    int32_t last_y = STG_Y + 36;
-
-    for (uint32_t s = 0; s < 16u; s++) {
-        int32_t sx = STG_X + 6 + (int32_t)s * 13;
-        int play = song.playing && (s == ph);
-        if (play) cv_rect(sx + 4, STG_Y + 2, 2, 64, SC_GRID);
-        if (rip >= 0 && (int32_t)s == rip) cv_rect(sx, STG_Y + 2, 11, 64, SC_GRID);
-
-        if (st[s].time == ST_NOTE && st[s].n) {
-            for (uint32_t j = 0; j < st[s].n && j < 4u; j++) {
-                int32_t ny = STG_Y + 58 - ((int32_t)st[s].note[j] - lo) * 48 / (hi - lo);
-                ny = clamp(ny, STG_Y + 6, STG_Y + 60);
-                uint16_t col = play ? T_TEXT : (j == 0u ? acc : SC_AMBER);
-                cv_rect(sx, ny - 2, 10, 5, col);
-                cv_rect(sx, ny - 2, 2, 5, T_TEXT);
-                if (j == 0u) last_y = ny;
-            }
-        } else if (st[s].time == ST_TIE) {
-            cv_rect(sx, last_y - 1, 11, 3, play ? T_TEXT : SC_DIM);
-        }
-        if ((s & 3u) == 0u) cv_rect(sx, STG_Y + 67, 3, 2, SC_DIM);
-        if (play) cv_rect(sx, STG_Y + 66, 10, 3, T_TEXT);
-    }
-
-    char info[28];
-    str_cpy(info, "BAR ", sizeof info); fmt_int(info + str_len(info), (int32_t)bar + 1);
-    str_cpy(info + str_len(info), "/4  NOTES:", sizeof info - str_len(info)); fmt_int(info + str_len(info), hits);
-    snow_text(STG_X + 6, STG_Y + 72, info, T_MID, 20);
-    sc_text_r(STG_X + STG_W - 6, STG_Y + 72, N_SCALE[clamp(t->p[P_SCALE], 0, (int32_t)NSCALES - 1)], acc, 10);
-}
-
-/* --- GEN Melodic K2: Animated 2-Op/3-Op FM Operator Matrix + Live Wave --- */
-static UI_SMALL void sc_vis_mel_snd(const track_t *t, uint16_t acc)
-{
-    uint32_t ratio = (uint32_t)clamp(t->p[SN_RATIO], 1, 127);
-    uint32_t tone = (uint32_t)clamp(t->p[P_E0], 0, 127);
-    uint32_t shape = (uint32_t)clamp(t->p[P_E1], 0, 127);
-    int trig = sc.trig[song.sel] > 3u || sc.knob_pulse[1] > 6u;
-
-    /* Left: Retro FM Operator Blocks [MOD] ==> [CAR] */
-    sc_bevel_box(STG_X + 6, STG_Y + 12, 38, 24, SC_KNOB, SC_AMBER, SC_AMBER);
-    sc_text_c(STG_X + 25, STG_Y + 20, "MOD", SC_AMBER, 3);
-
-    /* Animated signal cable with travelling pixel pulses */
-    cv_rect(STG_X + 44, STG_Y + 23, 18, 2, SC_DIM);
-    int32_t dot = (int32_t)((sc.frame * 2u) % 16u);
-    sc_blk2(STG_X + 44 + dot, STG_Y + 22, trig ? T_TEXT : SC_MINT);
-
-    sc_bevel_box(STG_X + 62, STG_Y + 12, 38, 24, SC_KNOB, acc, acc);
-    sc_text_c(STG_X + 81, STG_Y + 20, "CAR", acc, 3);
-
-    /* Feedback loop arc when shape > 64 */
-    if (shape > 64u) {
-        cv_frame(STG_X + 16, STG_Y + 3, 18, 10, SC_CORAL);
-        cv_rect(STG_X + 16, STG_Y + 11, 18, 2, SC_PANEL);
-        sc_blk2(STG_X + 16 + (int32_t)((sc.frame * 2u) % 16u), STG_Y + 3, T_TEXT);
-    }
-
-    char rtxt[20];
-    str_cpy(rtxt, "RAT ", sizeof rtxt); fmt_int(rtxt + str_len(rtxt), (int32_t)(ratio >> 4));
-    str_cpy(rtxt + str_len(rtxt), ".", sizeof rtxt - str_len(rtxt)); fmt_int(rtxt + str_len(rtxt), (int32_t)((ratio & 15u) * 10u / 16u));
-    snow_text(STG_X + 8, STG_Y + 46, rtxt, T_TEXT, 10);
-    str_cpy(rtxt, "FM  ", sizeof rtxt); fmt_int(rtxt + str_len(rtxt), (int32_t)(tone * 100u / 127u));
-    snow_text(STG_X + 8, STG_Y + 58, rtxt, T_MID, 10);
-    str_cpy(rtxt, "FBK ", sizeof rtxt); fmt_int(rtxt + str_len(rtxt), (int32_t)(shape * 100u / 127u));
-    snow_text(STG_X + 8, STG_Y + 70, rtxt, SC_DIM, 10);
-
-    /* Right: Live synthesized FM wave preview */
-    int32_t wx = STG_X + 108, wy = STG_Y + 42, ww = 104;
-    cv_frame(wx - 2, STG_Y + 6, ww + 4, 70, SC_DIM);
-    cv_rect(wx, wy, ww, 1, SC_GRID);
-    int32_t px = wx, py = wy;
-    int32_t rmult = (int32_t)(ratio >> 4);
-    if (rmult < 1) rmult = 1;
-    if (rmult > 6) rmult = 6;
-    int32_t mod_amt = 6 + (int32_t)(tone * 56u / 127u);
-    for (int32_t i = 0; i < ww; i += 2) {
-        int32_t a = i * 4 + (int32_t)sc.frame * 5;
-        int32_t m = sc_sin256(a * rmult);
-        int32_t y = wy - (sc_sin256(a + (m * mod_amt) / 256) * 26) / 256;
-        if (i > 0) sc_line2(px, py, wx + i, y, trig ? T_TEXT : acc);
-        px = wx + i; py = y;
-    }
-}
-
-/* --- GEN Melodic K3: Live Scrolling Retro LFO Oscilloscope --- */
-static UI_SMALL void sc_vis_mel_lfo(const track_t *t, uint16_t acc)
-{
-    int32_t rate = clamp(t->p[P_LRATE], 0, 127);
-    uint32_t wave = (uint32_t)clamp(t->p[P_LWAVE], 0, 5);
-    int32_t d1 = t->p[P_LD_FLT], d2 = t->p[P_LD_SHP], d3 = t->p[P_LD_PIT], d4 = t->p[P_LD_AMP];
-    int32_t depth = d1; const char *dst = "CUT";
-    if ((d2 < 0 ? -d2 : d2) > (depth < 0 ? -depth : depth)) { depth = d2; dst = "SHP"; }
-    if ((d3 < 0 ? -d3 : d3) > (depth < 0 ? -depth : depth)) { depth = d3; dst = "PIT"; }
-    if ((d4 < 0 ? -d4 : d4) > (depth < 0 ? -depth : depth)) { depth = d4; dst = "AMP"; }
-    if (!depth) { depth = t->p[SN_L2_DEPTH]; dst = "LFO2"; }
-    int32_t amp = 10 + ((depth < 0 ? -depth : depth) * 22) / 64;
-    if (amp > 30) amp = 30;
-
-    int32_t midy = STG_Y + 40;
-    cv_rect(STG_X + 6, midy, STG_W - 12, 1, SC_DIM);
-    int32_t step = 2 + (rate * 6) / 127;
-    int32_t scroll = (int32_t)(sc.frame * (uint32_t)(2 + rate / 24));
-    int32_t px = STG_X + 6, py = midy;
-    for (int32_t i = 0; i < STG_W - 12; i += 2) {
-        int32_t ph = (i * step + scroll) & 255;
-        int32_t v;
-        if (wave == 0u) v = sc_sin256(ph);
-        else if (wave == 1u) v = ph < 128 ? (ph * 4 - 256) : (768 - ph * 4);
-        else if (wave == 2u) v = ph * 2 - 256;
-        else if (wave == 3u) v = ph < 128 ? 220 : -220;
-        else v = (int32_t)(st_mix32((uint32_t)((i * step + scroll) >> 5)) & 511u) - 256;
-        int32_t y = midy - (v * amp) / 256;
-        if (i > 0) sc_line2(px, py, STG_X + 6 + i, y, sc.knob_pulse[2] > 6u ? T_TEXT : acc);
-        px = STG_X + 6 + i; py = y;
-    }
-    /* Glowing phase marker riding the wave */
-    int32_t bx = STG_X + 6 + (int32_t)((sc.frame * 6u) % (uint32_t)(STG_W - 16));
-    cv_rect(bx - 2, midy - 2, 5, 5, SC_MINT);
-
-    char b[28];
-    str_cpy(b, "RATE ", sizeof b); fmt_int(b + str_len(b), rate);
-    str_cpy(b + str_len(b), "  DST:", sizeof b - str_len(b)); str_cpy(b + str_len(b), dst, sizeof b - str_len(b));
-    snow_text(STG_X + 6, STG_Y + 72, b, T_MID, 22);
-    static const char *const wn[6] = {"SINE", "TRI", "SAW", "SQR", "S&H", "RND"};
-    sc_text_r(STG_X + STG_W - 6, STG_Y + 72, wn[wave % 6u], SC_AMBER, 6);
-}
-
-/* --- GEN Melodic K4: FX Chain / P-Locks Retro Visualizer --- */
-static UI_SMALL void sc_vis_mel_fx(const track_t *t, uint16_t acc)
-{
-    if (t == &trk[0]) {
-        /* BS K4 = G/LCK: show live 16-step p-lock density bars from t->lock[] */
-        uint32_t now = sc_step_now(t), bar = (now >> 4) & 3u, ph = now & 15u, total = 0;
-        uint8_t cnt[16] = {0};
-        for (uint32_t i = 0; i < NLOCK; i++) {
-            if (t->lock[i].step != LOCK_FREE) {
-                total++;
-                if ((t->lock[i].step >> 4) == bar) cnt[t->lock[i].step & 15u]++;
-            }
-        }
-        snow_text(STG_X + 6, STG_Y + 4, "P-LOCK AUTOMATION", acc, 18);
-        for (uint32_t s = 0; s < 16u; s++) {
-            int32_t sx = STG_X + 6 + (int32_t)s * 13;
-            int play = song.playing && (s == ph);
-            cv_frame(sx, STG_Y + 18, 10, 44, play ? T_TEXT : SC_DIM);
-            if (cnt[s]) {
-                int32_t bh = clamp((int32_t)cnt[s] * 14, 12, 40);
-                cv_rect(sx + 2, STG_Y + 60 - bh, 6, bh, play ? T_TEXT : SC_AMBER);
-            }
-        }
-        char b[24]; str_cpy(b, "ACTIVE LOCKS: ", sizeof b); fmt_int(b + str_len(b), (int32_t)total);
-        snow_text(STG_X + 6, STG_Y + 70, b, T_MID, 20);
         return;
     }
 
-    /* SY / CH K4 = G/FX: 4 animated FX module gauges (DLY, REV, CHR, DST) */
-    static const char *const nm[4] = {"DLY", "REV", "CHR", "DST"};
-    int32_t vals[4] = {t->p[P_DLY], t->p[P_REV], t->p[P_CHOR], t->p[P_DIST]};
-    uint16_t cols[4] = {acc, SC_MINT, SC_CYAN, SC_CORAL};
-    for (uint32_t m = 0; m < 4u; m++) {
-        int32_t bx = STG_X + 6 + (int32_t)m * 52;
-        int32_t pct = clamp(vals[m] * 100 / 127, 0, 100);
-        sc_bevel_box(bx, STG_Y + 6, 48, 66, SC_KNOB, pct > 0 ? cols[m] : SC_DIM, pct > 0 ? cols[m] : SC_DIM);
-        sc_text_c(bx + 24, STG_Y + 11, nm[m], pct > 0 ? cols[m] : T_MID, 3);
-        /* Mini animated pixel bars inside each FX module */
-        int32_t barh = (pct * 34) / 100;
-        for (int32_t seg = 0; seg < barh; seg += 4) {
-            int32_t wig = (m == 1u) ? (int32_t)((sc.frame + (uint32_t)seg) & 3u) : 0;
-            cv_rect(bx + 8 + wig, STG_Y + 56 - seg, 32 - wig * 2, 3, cols[m]);
+    /* Melodic BS / SY / CH right-side chunky visualizers */
+    if (ak == 0u) { /* TONE: giant chunky FM wave + 6 thick harmonic pillars */
+        int32_t tone = clamp(t->p[P_E0], 0, 127);
+        int32_t ratio = clamp(t->p[SN_RATIO] >> 4, 1, 5);
+        int32_t wy = VY + 46, px = VX + 4, py = wy;
+        int32_t mod = (tone * 110) / 127;
+        for (int32_t i = 0; i <= 96; i += 4) {
+            int32_t a = i * 5 + (int32_t)sc.frame * 5;
+            int32_t m = sc_sin256(a * ratio);
+            int32_t y = wy - (sc_sin256(a + (m * mod) / 128) * 32) / 256;
+            if (i > 0) sc_line3(px, py, VX + 4 + i, y, sc.knob_pulse[0] > 8u ? T_TEXT : acc);
+            px = VX + 4 + i; py = y;
         }
-        char p[6]; fmt_int(p, pct); str_cpy(p + str_len(p), "%", sizeof p - str_len(p));
-        sc_text_c(bx + 24, STG_Y + 61, p, T_TEXT, 4);
-    }
-}
-
-/* --- SYNTH Melodic K1: Live FM Carrier+Modulator Tone Scope + Harmonics --- */
-static UI_SMALL void sc_vis_syn_tone(const track_t *t, uint16_t acc)
-{
-    int32_t tone = clamp(t->p[P_E0], 0, 127);
-    int32_t ratio = clamp(t->p[SN_RATIO] >> 4, 1, 6);
-    int32_t midy = STG_Y + 34;
-    cv_rect(STG_X + 4, midy, STG_W - 8, 1, SC_GRID);
-
-    /* Main FM waveform morphing from pure sine -> rich folded FM */
-    int32_t px = STG_X + 4, py = midy;
-    int32_t mod_depth = (tone * 110) / 127;
-    int32_t phase_off = (int32_t)(sc.frame * 4u + (uint32_t)(sc.knob_delta[0] * 3));
-    for (int32_t i = 0; i < STG_W - 8; i += 2) {
-        int32_t a = i * 3 + phase_off;
-        int32_t m = sc_sin256(a * ratio);
-        int32_t y = midy - (sc_sin256(a + (m * mod_depth) / 128) * 26) / 256;
-        if (i > 0) sc_line2(px, py, STG_X + 4 + i, y, sc.knob_pulse[0] > 8u ? T_TEXT : acc);
-        px = STG_X + 4 + i; py = y;
-    }
-
-    /* Bottom harmonic overtone bars scaling with TONE */
-    for (uint32_t h = 0; h < 12u; h++) {
-        int32_t hx = STG_X + 10 + (int32_t)h * 16;
-        int32_t energy = (h == 0u) ? 18 : clamp((tone * 20) / (int32_t)(60u + h * 18u), 0, 18);
-        if (sc.trig[song.sel] > 3u && energy > 0) energy = clamp(energy + 3, 0, 20);
-        cv_rect(hx, STG_Y + 79 - energy, 10, energy, h == 0u ? T_TEXT : (h < 5u ? acc : SC_AMBER));
-    }
-}
-
-/* --- SYNTH Melodic K2: Retro Pixel Lissajous / Waveshaper --- */
-static UI_SMALL void sc_vis_syn_shape(const track_t *t, uint16_t acc)
-{
-    int32_t shape = clamp(t->p[P_E1], 0, 127);
-    int32_t cx = STG_X + 64, cy = STG_Y + 42;
-    cv_rect(cx - 42, cy, 84, 1, SC_GRID);
-    cv_rect(cx, cy - 34, 1, 68, SC_GRID);
-
-    /* Smooth morph: pure circle (0) -> figure-8 (64) -> serrated FM torus (127) */
-    int32_t fb = shape > 64 ? (shape - 64) * 2 : 0;
-    int32_t rot = (int32_t)(sc.frame * 3u);
-    int32_t lx = 0, ly = 0;
-    for (int32_t i = 0; i <= 48; i++) {
-        int32_t a = i * 256 / 48;
-        int32_t sx = sc_cos256(a + rot);
-        int32_t y1 = sc_sin256(a + rot);
-        int32_t y2 = sc_sin256(a * 2 + rot + (sx * fb) / 256);
-        int32_t sy = (y1 * (127 - shape) + y2 * shape) / 127;
-        int32_t px = cx + (sx * 36) / 256;
-        int32_t py = cy + (sy * 28) / 256;
-        if (i > 0) sc_line2(lx, ly, px, py, sc.knob_pulse[1] > 8u ? T_TEXT : acc);
-        lx = px; ly = py;
-    }
-
-    /* Right side: Pure Sine <-> FM Feedback Meter */
-    int32_t mx = STG_X + 136;
-    snow_text(mx, STG_Y + 8, shape < 48 ? "PURE SINE" : (shape < 82 ? "BALANCED" : "FM FDBK"), SC_AMBER, 10);
-    cv_frame(mx, STG_Y + 22, 68, 16, SC_DIM);
-    int32_t fw = (shape * 64) / 127;
-    cv_rect(mx + 2, STG_Y + 24, fw, 12, acc);
-    cv_rect(mx + 34, STG_Y + 20, 2, 20, T_TEXT);
-    snow_text(mx, STG_Y + 46, "0:SINE", SC_DIM, 8);
-    snow_text(mx, STG_Y + 58, "64:MOD", SC_DIM, 8);
-    snow_text(mx, STG_Y + 70, "127:FB", SC_DIM, 8);
-}
-
-/* --- SYNTH Melodic K3: Hammer / Pitch Sweep Transient Striker --- */
-static UI_SMALL void sc_vis_syn_hammer(const track_t *t, uint16_t acc)
-{
-    int32_t val = clamp(t->p[P_E2], 0, 127);
-    int32_t basey = STG_Y + 62;
-    cv_rect(STG_X + 6, basey, STG_W - 12, 1, SC_DIM);
-
-    /* Transient impact spike + damped oscillating string */
-    int32_t spike = 8 + (val * 44) / 127;
-    int32_t hit = sc.trig[song.sel] > 3u ? 8 : 0;
-    int32_t px = STG_X + 8, py = basey;
-    for (int32_t i = 0; i < STG_W - 16; i += 2) {
-        int32_t env = (spike + hit) * (STG_W - 16 - i) / (STG_W - 16);
-        int32_t env2 = (env * (STG_W - 16 - i)) / (STG_W - 16);
-        int32_t osc = sc_sin256(i * (6 + val / 16) + (int32_t)sc.frame * 7);
-        int32_t y = basey - env2 - (osc * env2) / 384;
-        y = clamp(y, STG_Y + 6, STG_Y + 74);
-        if (i > 0) sc_line2(px, py, STG_X + 8 + i, y, sc.knob_pulse[2] > 8u ? T_TEXT : acc);
-        px = STG_X + 8 + i; py = y;
-    }
-
-    /* Animated retro pixel impact ring at the strike point */
-    int32_t rad = 4 + (int32_t)((sc.env_phase < 16u ? sc.env_phase : (sc.frame & 15u)) * (uint32_t)(1 + val / 48) / 2u);
-    if (rad > 22) rad = 22;
-    int32_t sx = STG_X + 20, sy = basey - spike;
-    if (sy < STG_Y + 16) sy = STG_Y + 16;
-    for (int32_t a = 0; a < 256; a += 24)
-        cv_pset(sx + (sc_cos256(a) * rad) / 256, sy + (sc_sin256(a) * rad) / 256, SC_AMBER);
-    sc_blk2(sx - 1, sy - 1, T_TEXT);
-    snow_text(STG_X + 6, STG_Y + 71, t == &trk[0] ? "PITCH SWEEP IMPACT" : "TRANSIENT HAMMER", T_MID, 20);
-}
-
-/* --- SYNTH Melodic K4: Retro Pixel ADSR / Decay Curve + Live Playhead --- */
-static UI_SMALL void sc_vis_syn_decay(const track_t *t, uint16_t acc)
-{
-    int32_t dec = clamp(t->p[P_E3], 0, 127);
-    int32_t atk = clamp(t->p[P_ATK], 0, 127);
-    int32_t x0 = STG_X + 8, y0 = STG_Y + 70, w = STG_W - 16, h = 58;
-    cv_rect(x0, y0, w, 1, SC_DIM);
-    cv_rect(x0, y0 - h, 1, h, SC_DIM);
-
-    int32_t ax = 4 + (atk * 36) / 127;
-    int32_t dx = 22 + (dec * (w - ax - 24)) / 127;
-    int32_t peak_x = x0 + ax, peak_y = y0 - h + 4;
-
-    /* Attack ramp */
-    sc_line2(x0, y0, peak_x, peak_y, SC_MINT);
-
-    /* Exponential decay curve + retro dither shading */
-    int32_t px = peak_x, py = peak_y;
-    for (int32_t i = 2; i <= dx; i += 2) {
-        int32_t rem = dx - i;
-        int32_t cur_h = ((h - 4) * rem * rem) / (dx * dx ? dx * dx : 1);
-        int32_t y = y0 - cur_h;
-        if ((i & 3) == 0 && cur_h > 2) sc_dither(peak_x + i - 2, y + 2, 2, y0 - y - 2, SC_GRID);
-        sc_line2(px, py, peak_x + i, y, sc.knob_pulse[3] > 8u ? T_TEXT : acc);
-        px = peak_x + i; py = y;
-    }
-    if (peak_x + dx < x0 + w) cv_rect(peak_x + dx, y0 - 1, x0 + w - (peak_x + dx), 2, SC_DIM);
-
-    /* Glowing playhead dot sliding down the curve on notes */
-    if (sc.env_phase < 32u) {
-        int32_t ei = (int32_t)sc.env_phase * dx / 32;
-        int32_t rem = dx - ei;
-        int32_t cur_h = ((h - 4) * rem * rem) / (dx * dx ? dx * dx : 1);
-        cv_rect(peak_x + ei - 2, y0 - cur_h - 2, 5, 5, T_TEXT);
-        cv_rect(peak_x + ei - 1, y0 - cur_h - 1, 3, 3, SC_AMBER);
-    }
-
-    char ms[16]; fmt_int(ms, 20 + (dec * dec * 18) / 127); str_cpy(ms + str_len(ms), "MS", sizeof ms - str_len(ms));
-    sc_text_r(STG_X + STG_W - 6, STG_Y + 6, ms, SC_AMBER, 8);
-    snow_text(STG_X + 10, STG_Y + 73, "ENV DECAY", T_MID, 12);
-}
-
-/* --- SYNTH DR K1: Master Drum Filter Curve --- */
-static UI_SMALL void sc_vis_dr_filter(const track_t *t, uint16_t acc)
-{
-    int32_t flt = clamp(t->p[P_E1], 0, 127);
-    int32_t x0 = STG_X + 8, y0 = STG_Y + 68, w = STG_W - 16, h = 52;
-    int32_t cut_x = x0 + 18 + (flt * (w - 30)) / 127;
-    cv_rect(x0, y0, w, 1, SC_DIM);
-
-    /* Spectrum activity dots under the passband */
-    for (int32_t bx = x0 + 4; bx < x0 + w - 4; bx += 8) {
-        int32_t lvl = 6 + (int32_t)(st_mix32((uint32_t)bx ^ (sc.frame >> 1) * 131u) % 24u);
-        if (sc.trig[TRK_DRUM] > 3u) lvl += 10;
-        if (bx > cut_x) lvl = lvl * 12 / (12 + (bx - cut_x));
-        if (lvl > 38) lvl = 38;
-        cv_rect(bx, y0 - lvl, 4, lvl, bx <= cut_x ? SC_GRID : SC_KNOB);
-    }
-
-    /* Filter response line + shaded cutoff slope */
-    int32_t top_y = y0 - h + 8;
-    sc_line2(x0, top_y, cut_x - 10, top_y, acc);
-    sc_line2(cut_x - 10, top_y, cut_x, top_y - 6, SC_AMBER);
-    sc_line2(cut_x, top_y - 6, clamp(cut_x + 26, x0, x0 + w), y0, acc);
-    sc_dither(clamp(cut_x + 6, x0, x0 + w), top_y, x0 + w - clamp(cut_x + 6, x0, x0 + w), y0 - top_y, SC_GRID);
-    cv_rect(cut_x - 2, top_y - 8, 5, 5, T_TEXT);
-    snow_text(STG_X + 8, STG_Y + 72, "LOWPASS BUS", T_MID, 14);
-}
-
-/* --- SYNTH DR K2: Soft-Knee Saturation Transfer Curve --- */
-static UI_SMALL void sc_vis_dr_drive(const track_t *t, uint16_t acc)
-{
-    int32_t drv = clamp(t->p[P_E2], 0, 127);
-    int32_t cx = STG_X + 54, cy = STG_Y + 42, sz = 32;
-    cv_frame(cx - sz, cy - sz, sz * 2, sz * 2, SC_DIM);
-    cv_rect(cx - sz, cy, sz * 2, 1, SC_GRID);
-    cv_rect(cx, cy - sz, 1, sz * 2, SC_GRID);
-
-    /* Transfer curve x -> soft_knee(x * gain) */
-    int32_t px = cx - sz + 2, py = cy;
-    int32_t gain = 128 + drv * 3;
-    for (int32_t i = -30; i <= 30; i += 2) {
-        int32_t v = (i * gain) >> 7;
-        int32_t av = v < 0 ? -v : v;
-        if (av > 18) {
-            int32_t ex = av - 18;
-            av = 18 + (ex * 12) / (ex + 16);
-            v = v < 0 ? -av : av;
+        for (uint32_t h = 0; h < 6u; h++) {
+            int32_t eh = h == 0u ? 32 : clamp((tone * 34) / (int32_t)(54u + h * 26u), 4, 34);
+            cv_rect(VX + 6 + (int32_t)h * 16, VY + 126 - eh, 12, eh, h == 0u ? T_TEXT : (h < 3u ? acc : SC_AMBER));
         }
-        int32_t x = cx + i, y = cy - clamp(v, -30, 30);
-        if (i > -30) sc_line2(px, py, x, y, drv > 80 ? SC_CORAL : (drv > 35 ? SC_AMBER : acc));
-        px = x; py = y;
-    }
-
-    /* Right: Warmth / Drive meter */
-    int32_t mx = STG_X + 124;
-    snow_text(mx, STG_Y + 12, drv < 20 ? "CLEAN" : (drv < 75 ? "WARM KNEE" : "HOT SAT"), drv > 75 ? SC_CORAL : SC_AMBER, 10);
-    for (int32_t b = 0; b < 10; b++) {
-        int32_t on = drv * 10 / 127 > b;
-        uint16_t col = b > 7 ? SC_CORAL : (b > 4 ? SC_AMBER : SC_MINT);
-        cv_rect(mx + b * 8, STG_Y + 30, 6, 26, on ? col : SC_GRID);
-    }
-    snow_text(mx, STG_Y + 64, "SOFT KNEE", T_MID, 10);
-}
-
-/* --- SYNTH DR K3: Bipolar Pitch Bend Horizon --- */
-static UI_SMALL void sc_vis_dr_bend(const track_t *t, uint16_t acc)
-{
-    int32_t d = clamp(t->p[P_E3], 0, 127) - 64;
-    int32_t midy = STG_Y + 42;
-    cv_rect(STG_X + 8, midy, STG_W - 16, 1, SC_DIM);
-
-    /* Curving pitch trajectory bending up or down */
-    int32_t target_y = midy - (d * 30) / 64;
-    int32_t px = STG_X + 14, py = target_y;
-    uint16_t col = d > 0 ? SC_MINT : (d < 0 ? SC_CORAL : acc);
-    for (int32_t i = 0; i <= 184; i += 4) {
-        int32_t rem = 184 - i;
-        int32_t q = (rem * rem) / 184;
-        int32_t y = midy - (d * 30 * q) / (64 * 184);
-        if (i > 0) sc_line2(px, py, STG_X + 14 + i, y, col);
-        px = STG_X + 14 + i; py = y;
-    }
-    cv_rect(STG_X + 12, target_y - 3, 6, 6, T_TEXT);
-    snow_text(STG_X + 8, STG_Y + 6, "UP +", SC_MINT, 5);
-    snow_text(STG_X + 8, STG_Y + 71, "DN -", SC_CORAL, 5);
-    sc_text_r(STG_X + STG_W - 8, STG_Y + 71, d == 0 ? "CENTER" : (d > 0 ? "PITCH UP" : "PITCH DN"), col, 10);
-}
-
-/* --- SYNTH DR K4: 4 Stacked Drum Decay Envelopes (K/S/H/P) --- */
-static UI_SMALL void sc_vis_dr_len(const track_t *t, uint16_t acc)
-{
-    int32_t len = clamp(t->p[P_E4], 0, 127);
-    static const char *const nm[4] = {"KD", "SD", "HH", "PC"};
-    static const uint8_t base_w[4] = {150, 96, 68, 112};
-    uint16_t cols[4] = {acc, SC_AMBER, SC_CYAN, SC_MINT};
-    for (uint32_t r = 0; r < 4u; r++) {
-        int32_t ry = STG_Y + 6 + (int32_t)r * 19;
-        snow_text(STG_X + 6, ry + 4, nm[r], cols[r], 2);
-        int32_t w = 18 + ((int32_t)base_w[r] * (20 + len)) / 147;
-        if (w > 180) w = 180;
-        cv_rect(STG_X + 24, ry + 13, 182, 1, SC_GRID);
-        sc_line2(STG_X + 24, ry + 2, STG_X + 24 + w, ry + 13, cols[r]);
-        sc_dither(STG_X + 24, ry + 6, w / 2, 7, SC_GRID);
-        cv_rect(STG_X + 24 + w - 1, ry + 11, 3, 4, T_TEXT);
-    }
-}
-
-/* --- MIX K1: 4-Track Retro Pixel LED Mixer Console --- */
-static UI_SMALL void sc_vis_mix_vol(uint32_t sel, uint16_t acc)
-{
-    static const char *const roles[4] = {"DR", "BS", "SY", "CH"};
-    for (uint32_t col = 0; col < NTRK; col++) {
-        uint32_t ch = stattic_role_track(col);
-        int is_sel = (ch == sel);
-        int32_t bx = STG_X + 10 + (int32_t)col * 50;
-        int32_t pct = clamp((int32_t)trk[ch].p[P_LEVEL] * 100 / 127, 0, 100);
-        int32_t fh = (pct * 52) / 100;
-        int32_t vu = clamp((int32_t)sc.vu[ch] * 52 / 32, 0, 52);
-
-        cv_frame(bx, STG_Y + 6, 42, 60, is_sel ? acc : SC_DIM);
-        /* VU meter left column */
-        for (int32_t s = 0; s < vu; s += 4) {
-            uint16_t vc = s > 40 ? SC_CORAL : (s > 28 ? SC_AMBER : SC_MINT);
-            cv_rect(bx + 5, STG_Y + 62 - s, 10, 3, trk[ch].p[P_MUTE] ? SC_DIM : vc);
+    } else if (ak == 1u) { /* SHAPE: giant chunky Lissajous morph */
+        int32_t sh = clamp(t->p[P_E1], 0, 127);
+        int32_t cx = VX + VW / 2, cy = VY + 54;
+        cv_rect(cx - 44, cy, 88, 2, SC_GRID);
+        cv_rect(cx, cy - 42, 2, 84, SC_GRID);
+        int32_t fb = sh > 64 ? (sh - 64) * 2 : 0, rot = (int32_t)(sc.frame * 3u);
+        int32_t lx = cx, ly = cy;
+        for (int32_t i = 0; i <= 36; i++) {
+            int32_t a = i * 256 / 36;
+            int32_t sx = sc_cos256(a + rot);
+            int32_t y1 = sc_sin256(a + rot), y2 = sc_sin256(a * 2 + rot + (sx * fb) / 256);
+            int32_t sy = (y1 * (127 - sh) + y2 * sh) / 127;
+            int32_t px = cx + (sx * 40) / 256, py = cy + (sy * 36) / 256;
+            if (i > 0) sc_line3(lx, ly, px, py, sc.knob_pulse[1] > 8u ? T_TEXT : acc);
+            lx = px; ly = py;
         }
-        /* Fader track + cap right column */
-        cv_rect(bx + 26, STG_Y + 10, 3, 52, SC_GRID);
-        cv_rect(bx + 26, STG_Y + 62 - fh, 3, fh, is_sel ? acc : T_MID);
-        cv_rect(bx + 20, STG_Y + 59 - fh, 15, 6, is_sel ? T_TEXT : T_MID);
-
-        sc_text_c(bx + 21, STG_Y + 70, roles[col], is_sel ? acc : T_MID, 2);
-    }
-}
-
-/* --- MIX K2: 180-deg Retro Pixel Stereo Radar Dome --- */
-static UI_SMALL void sc_vis_mix_pan(const track_t *t, uint16_t acc)
-{
-    int32_t pan = clamp(t->p[P_PAN], -64, 63);
-    int32_t cx = STG_X + STG_W / 2, cy = STG_Y + 68;
-
-    /* Concentric radar semicircles */
-    for (int32_t r = 20; r <= 60; r += 20) {
-        for (int32_t a = 128; a <= 256; a += 6)
-            cv_pset(cx + (sc_cos256(a) * r) / 256, cy + (sc_sin256(a) * r) / 256, r == 60 ? SC_DIM : SC_GRID);
-    }
-    cv_rect(cx - 64, cy, 128, 1, SC_DIM);
-    cv_rect(cx, cy - 60, 1, 60, SC_GRID);
-
-    /* Sound source angle: -64 -> 136 (left), 0 -> 192 (center), +63 -> 248 (right) */
-    int32_t ang = 192 + (pan * 56) / 64;
-    int32_t ox = cx + (sc_cos256(ang) * 52) / 256;
-    int32_t oy = cy + (sc_sin256(ang) * 52) / 256;
-
-    cv_line(cx, cy, ox, oy, acc);
-    /* Expanding pixel ripple on notes or turns */
-    int32_t rip = 6 + (int32_t)((sc.frame * 2u) % 14u);
-    for (int32_t a = 0; a < 256; a += 32)
-        cv_pset(ox + (sc_cos256(a) * rip) / 256, oy + (sc_sin256(a) * rip) / 256, SC_AMBER);
-    cv_rect(ox - 4, oy - 4, 9, 9, acc);
-    cv_rect(ox - 2, oy - 2, 5, 5, T_TEXT);
-
-    snow_text(STG_X + 16, STG_Y + 64, "L", pan < 0 ? acc : SC_DIM, 1);
-    sc_text_c(cx, STG_Y + 2, "C", pan == 0 ? T_TEXT : SC_DIM, 1);
-    sc_text_r(STG_X + STG_W - 16, STG_Y + 64, "R", pan > 0 ? acc : SC_DIM, 1);
-}
-
-/* --- MIX K3: Bipolar DJ Filter (LPF <-> FLAT <-> HPF) --- */
-static UI_SMALL void sc_vis_mix_flr(const track_t *t, uint16_t acc)
-{
-    int32_t f = clamp(t->p[SN_DJ_FILTER], -64, 63);
-    int32_t x0 = STG_X + 8, y0 = STG_Y + 66, w = STG_W - 16, top = STG_Y + 22;
-    cv_rect(x0, y0, w, 1, SC_DIM);
-
-    if (f == 0) {
-        sc_line2(x0, top, x0 + w, top, SC_MINT);
-        sc_text_c(STG_X + STG_W / 2, STG_Y + 42, "FLAT / BYPASS", SC_MINT, 14);
-    } else if (f < 0) {
-        /* Low-pass closing from right */
-        int32_t cut = x0 + w - ((-f) * (w - 20)) / 64;
-        sc_line2(x0, top, cut - 8, top, acc);
-        sc_line2(cut - 8, top, cut, top - 6, SC_AMBER);
-        sc_line2(cut, top - 6, clamp(cut + 24, x0, x0 + w), y0, acc);
-        sc_dither(cut + 4, top, x0 + w - (cut + 4), y0 - top, SC_GRID);
-        cv_rect(cut - 2, top - 8, 5, 5, T_TEXT);
-        snow_text(STG_X + 10, STG_Y + 72, "LOWPASS CUT", acc, 12);
-    } else {
-        /* High-pass opening from left */
-        int32_t cut = x0 + (f * (w - 20)) / 64;
-        sc_dither(x0, top, cut - x0 - 4, y0 - top, SC_GRID);
-        sc_line2(clamp(cut - 24, x0, x0 + w), y0, cut, top - 6, SC_AMBER);
-        sc_line2(cut, top - 6, cut + 8, top, SC_CYAN);
-        sc_line2(cut + 8, top, x0 + w, top, SC_CYAN);
-        cv_rect(cut - 2, top - 8, 5, 5, T_TEXT);
-        sc_text_r(STG_X + STG_W - 10, STG_Y + 72, "HIGHPASS CUT", SC_CYAN, 12);
-    }
-}
-
-/* --- MIX K4: Retro Pixel Stereo Vectorscope / Width Goniometer --- */
-static UI_SMALL void sc_vis_mix_wdt(const track_t *t, uint16_t acc)
-{
-    int32_t wdt = clamp(t->p[SN_WIDTH], -64, 63);
-    int32_t cx = STG_X + STG_W / 2, cy = STG_Y + 40;
-    int32_t rx = clamp((wdt + 64) * 66 / 127, 2, 68);
-    int32_t ry = 30;
-
-    /* Vectorscope crosshairs */
-    cv_line(cx - 56, cy - 28, cx + 56, cy + 28, SC_GRID);
-    cv_line(cx - 56, cy + 28, cx + 56, cy - 28, SC_GRID);
-    cv_rect(cx, cy - 32, 1, 64, SC_DIM);
-
-    /* Animated symmetric stereo vectorscope ellipse + inner harmonic phase ring */
-    int32_t rot = (int32_t)(sc.frame * 4u);
-    int32_t lx = cx, ly = cy, ix = cx, iy = cy;
-    for (int32_t i = 0; i <= 36; i++) {
-        int32_t a = i * 256 / 36;
-        int32_t px = cx + (sc_cos256(a + rot) * rx) / 256;
-        int32_t py = cy + (sc_sin256(a + rot) * ry) / 256;
-        int32_t qx = cx + (sc_cos256(a * 3 - rot) * (rx * 2 / 3)) / 256;
-        int32_t qy = cy + (sc_sin256(a * 2 + rot) * (ry * 2 / 3)) / 256;
-        if (i > 0) {
-            sc_line2(lx, ly, px, py, wdt < -40 ? SC_AMBER : acc);
-            cv_line(ix, iy, qx, qy, SC_MINT);
+        sc_px_text_c(cx, VY + 112, sh < 48 ? "SINE" : (sh < 84 ? "FM MOD" : "FDBK"), SC_AMBER, 2, 2, 6);
+    } else if (ak == 2u) { /* HAMMER / SWEEP: chunky transient spire + impact ring */
+        int32_t val = clamp(t->p[P_E2], 0, 127);
+        int32_t y0 = VY + 102, spk = 16 + (val * 64) / 127;
+        cv_rect(VX + 4, y0, VW - 8, 3, SC_DIM);
+        int32_t px = VX + 8, py = y0;
+        for (int32_t i = 0; i <= 92; i += 4) {
+            int32_t rem = 92 - i, env = (spk * rem * rem) / (92 * 92);
+            int32_t osc = sc_sin256(i * 10 + (int32_t)sc.frame * 8);
+            int32_t y = clamp(y0 - env - (osc * env) / 384, VY + 12, y0);
+            if (i > 0) sc_line3(px, py, VX + 8 + i, y, acc);
+            px = VX + 8 + i; py = y;
         }
-        lx = px; ly = py; ix = qx; iy = qy;
+        int32_t sy = clamp(y0 - spk, VY + 20, y0 - 12);
+        cv_rect(VX + 10, sy - 4, 9, 9, SC_AMBER);
+        sc_px_text_c(VX + VW / 2, VY + 114, t == &trk[0] ? "SWEEP" : "IMPACT", SC_AMBER, 2, 2, 6);
+    } else { /* DECAY: giant chunky ADSR curve + big sliding playhead + MS */
+        int32_t dec = clamp(t->p[P_E3], 0, 127), atk = clamp(t->p[P_ATK], 0, 127);
+        int32_t x0 = VX + 6, y0 = VY + 104, w = VW - 12, h = 76;
+        cv_rect(x0, y0, w, 3, SC_DIM);
+        int32_t ax = 4 + (atk * 24) / 127, dx = 18 + (dec * (w - ax - 18)) / 127;
+        sc_line3(x0, y0, x0 + ax, y0 - h, SC_MINT);
+        int32_t px = x0 + ax, py = y0 - h;
+        for (int32_t i = 4; i <= dx; i += 4) {
+            int32_t rem = dx - i, ch = (h * rem * rem) / (dx * dx ? dx * dx : 1);
+            int32_t y = y0 - ch;
+            sc_dither2(x0 + ax + i - 4, y + 4, 4, y0 - y - 4, SC_GRID);
+            sc_line3(px, py, x0 + ax + i, y, acc);
+            px = x0 + ax + i; py = y;
+        }
+        if (sc.env_phase < 32u) {
+            int32_t ei = (int32_t)sc.env_phase * dx / 32, rem = dx - ei;
+            int32_t ch = (h * rem * rem) / (dx * dx ? dx * dx : 1);
+            cv_rect(x0 + ax + ei - 4, y0 - ch - 4, 9, 9, T_TEXT);
+            cv_rect(x0 + ax + ei - 2, y0 - ch - 2, 5, 5, SC_AMBER);
+        }
+        char ms[10]; fmt_int(ms, 20 + (dec * dec * 18) / 127); str_cpy(ms + str_len(ms), "MS", sizeof ms - str_len(ms));
+        sc_px_text_c(VX + VW / 2, VY + 114, ms, SC_AMBER, 2, 2, 6);
     }
-    /* Outer stereo width brackets */
-    cv_rect(cx - rx - 4, cy - 12, 2, 24, T_TEXT);
-    cv_rect(cx + rx + 2, cy - 12, 2, 24, T_TEXT);
+}
 
-    snow_text(STG_X + 8, STG_Y + 71, wdt < -40 ? "MONO BEAM" : (wdt > 24 ? "WIDE FIELD" : "STEREO"), T_MID, 12);
-    sc_text_r(STG_X + STG_W - 8, STG_Y + 71, "L / R SCOPE", SC_DIM, 12);
+static UI_SMALL void sc_vis_right_mix(uint32_t k, const track_t *t, uint32_t ak, uint16_t acc)
+{
+    if (ak == 0u) { /* VOL: 4 chunky VU bars (DR BS SY CH) */
+        static const char *const rl[4] = {"D", "B", "S", "C"};
+        for (uint32_t c = 0; c < NTRK; c++) {
+            uint32_t ch = stattic_role_track(c);
+            int sel = (ch == k);
+            int32_t bx = VX + 4 + (int32_t)c * 26;
+            int32_t h = clamp((int32_t)trk[ch].p[P_LEVEL] * 78 / 127, 4, 78);
+            int32_t vu = clamp((int32_t)sc.vu[ch] * 78 / 32, 0, 78);
+            cv_frame(bx, VY + 22, 22, 82, sel ? acc : SC_DIM);
+            cv_rect(bx + 3, VY + 101 - h, 16, h, sel ? acc : SC_DIM);
+            for (int32_t s = 0; s < vu; s += 8)
+                cv_rect(bx + 4, VY + 99 - s, 14, 5, s > 58 ? SC_CORAL : SC_MINT);
+            sc_px_text_c(bx + 11, VY + 112, rl[c], sel ? T_TEXT : T_MID, 2, 2, 1);
+        }
+    } else if (ak == 1u) { /* PAN: giant chunky 180-deg radar dome */
+        int32_t pan = clamp(t->p[P_PAN], -64, 63);
+        int32_t cx = VX + VW / 2, cy = VY + 98;
+        for (int32_t a = 128; a <= 256; a += 12)
+            cv_rect(cx + (sc_cos256(a) * 46) / 256 - 1, cy + (sc_sin256(a) * 46) / 256 - 1, 3, 3, SC_DIM);
+        cv_rect(cx - 48, cy, 96, 3, SC_DIM);
+        int32_t ang = 192 + (pan * 56) / 64;
+        int32_t ox = cx + (sc_cos256(ang) * 42) / 256, oy = cy + (sc_sin256(ang) * 42) / 256;
+        sc_line3(cx, cy, ox, oy, acc);
+        cv_rect(ox - 6, oy - 6, 13, 13, acc);
+        cv_rect(ox - 3, oy - 3, 7, 7, T_TEXT);
+        sc_px_text(VX + 4, VY + 112, "L", pan < 0 ? acc : SC_DIM, 2, 2, 1);
+        sc_px_text_r(VX + VW - 4, VY + 112, "R", pan > 0 ? acc : SC_DIM, 2, 2, 1);
+    } else if (ak == 2u) { /* DJ FILTER: giant chunky LPF / FLAT / HPF */
+        int32_t f = clamp(t->p[SN_DJ_FILTER], -64, 63);
+        int32_t x0 = VX + 4, y0 = VY + 100, w = VW - 8, top = VY + 34;
+        cv_rect(x0, y0, w, 3, SC_DIM);
+        if (f == 0) {
+            sc_line3(x0, top, x0 + w, top, SC_MINT);
+            sc_px_text_c(VX + VW / 2, VY + 114, "FLAT", SC_MINT, 2, 2, 4);
+        } else if (f < 0) {
+            int32_t cut = x0 + w - ((-f) * (w - 16)) / 64;
+            sc_dither2(cut, top, x0 + w - cut, y0 - top, SC_GRID);
+            sc_line3(x0, top, cut, top, acc);
+            sc_line3(cut, top, clamp(cut + 22, x0, x0 + w), y0, acc);
+            cv_rect(cut - 4, top - 4, 9, 9, T_TEXT);
+            sc_px_text_c(VX + VW / 2, VY + 114, "LOWPASS", acc, 2, 2, 7);
+        } else {
+            int32_t cut = x0 + (f * (w - 16)) / 64;
+            sc_dither2(x0, top, cut - x0, y0 - top, SC_GRID);
+            sc_line3(clamp(cut - 22, x0, x0 + w), y0, cut, top, SC_CYAN);
+            sc_line3(cut, top, x0 + w, top, SC_CYAN);
+            cv_rect(cut - 4, top - 4, 9, 9, T_TEXT);
+            sc_px_text_c(VX + VW / 2, VY + 114, "HIPASS", SC_CYAN, 2, 2, 6);
+        }
+    } else { /* WIDTH: giant chunky stereo field vectorscope */
+        int32_t wdt = clamp(t->p[SN_WIDTH], -64, 63);
+        int32_t cx = VX + VW / 2, cy = VY + 56;
+        int32_t rx = clamp((wdt + 64) * 44 / 127, 4, 46), ry = 38;
+        int32_t rot = (int32_t)(sc.frame * 4u), lx = cx, ly = cy;
+        for (int32_t i = 0; i <= 28; i++) {
+            int32_t a = i * 256 / 28;
+            int32_t px = cx + (sc_cos256(a + rot) * rx) / 256;
+            int32_t py = cy + (sc_sin256(a + rot) * ry) / 256;
+            if (i > 0) sc_line3(lx, ly, px, py, wdt < -40 ? SC_AMBER : acc);
+            lx = px; ly = py;
+        }
+        cv_rect(cx - rx - 4, cy - 16, 4, 32, T_TEXT);
+        cv_rect(cx + rx + 1, cy - 16, 4, 32, T_TEXT);
+        sc_px_text_c(cx, VY + 114, wdt < -40 ? "MONO" : (wdt > 24 ? "WIDE" : "STEREO"), T_TEXT, 2, 2, 6);
+    }
 }
 
 /* ============================================================================
- * HERO WINDOW WRAPPER + 4-KNOB RETRO PIXEL ROTARY DOCK
+ * FULL-WIDTH CHUNKY GEN PAGES (x = 12..228, y = 70..210)
  * ============================================================================ */
-static UI_SMALL void sc_draw_hero(uint32_t page, uint32_t k, const track_t *t, uint32_t ak)
+static UI_SMALL void sc_vis_gen_full(const track_t *t, uint32_t ak, uint16_t acc)
 {
-    uint16_t acc = T_THEME;
-    sc_bevel_box(8, 59, 224, 106, SC_PANEL, SC_DIM, acc);
+    int32_t X = 12, Y = 70, W = 216, H = 140;
+    int turning = sc.knob_pulse[ak] > 0u;
 
-    /* Subtle 12x12 oscilloscope grid dots inside CRT window */
-    for (int32_t gy = STG_Y + 4; gy < STG_Y + STG_H; gy += 12) {
-        if ((uint32_t)(gy + cv_oy) >= cv_h) continue;
-        for (int32_t gx = STG_X + 4; gx < STG_X + STG_W; gx += 12)
-            cv_pset(gx, gy, SC_GRID);
+    /* Compact spinning 360-deg gear icon + big direction indicator in top-right of GEN box */
+    if (turning) {
+        sc_big_delta_badge(X + W - 4, Y + 4, SN_HOME_GEN, ak);
     }
 
-    /* Window Title Bar: [K1] PARAMETER_NAME   VALUE  [+DELTA] */
-    char ktag[3] = {'K', (char)('1' + (ak & 3u)), 0};
-    cv_rect(12, 62, 18, 12, acc);
-    snow_text(15, 65, ktag, T_INK, 2);
-    snow_text(34, 65, sc_knob_title(t, page, ak), T_TEXT, 14);
+    if (is_drum(t)) {
+        uint32_t now = sc_step_now(t), bar = (now >> 4) & 3u, ph = now & 15u;
+        int pend = stattic_change[TRK_DRUM].armed && (stattic_change[TRK_DRUM].what & ST_CHANGE_PATTERN);
+        const dstep_t *ds = &(pend ? stattic_change[TRK_DRUM].value.pattern.drum : TDRUM->dstep)[bar * 16u];
 
-    char vbuf[10];
-    sc_fmt_knob_val(vbuf, sizeof vbuf, t, page, ak);
-    int32_t d = sc.knob_delta[ak & 3u];
-    if (d != 0) {
-        char dbuf[8];
-        if (page == SN_HOME_GEN) {
-            str_cpy(dbuf, d > 0 ? ">>>" : "<<<", sizeof dbuf);
-        } else {
-            dbuf[0] = d > 0 ? '+' : '-';
-            fmt_int(dbuf + 1, d < 0 ? -d : d);
+        if (ak == 0u) { /* GEN DR K1: HUGE 16-step Kick & Snare Sequencer */
+            sc_px_text(X + 4, Y + 4, "KICK / SNARE", acc, 2, 2, 12);
+            int32_t rip = turning ? (sc.knob_dir[0] > 0 ? (int32_t)(16u - sc.knob_pulse[0]) : (int32_t)sc.knob_pulse[0]) : -99;
+            uint32_t kh = 0, sh = 0;
+            for (uint32_t s = 0; s < 16u; s++) {
+                int32_t sx = X + 6 + (int32_t)s * 13;
+                int play = song.playing && s == ph, rp = (int32_t)s == rip;
+                uint32_t kl = 0, sl = 0;
+                for (uint32_t l = 0; l < 16u; l++) {
+                    if (!dstep_has(&ds[s], l)) continue;
+                    uint32_t lv = dstep_lvl(&ds[s], l) + 1u;
+                    if (ST_LANE_CATEGORY[l] == 0u && lv > kl) kl = lv;
+                    if (ST_LANE_CATEGORY[l] == 1u && lv > sl) sl = lv;
+                }
+                if (kl) kh++; if (sl) sh++;
+                cv_frame(sx, Y + 28, 11, 38, play ? T_TEXT : (rp ? SC_MINT : SC_DIM));
+                if (kl) { int32_t bh = 10 + (int32_t)kl * 6; cv_rect(sx + 2, Y + 64 - bh, 7, bh, play ? T_TEXT : acc); }
+                cv_frame(sx, Y + 72, 11, 38, play ? T_TEXT : (rp ? SC_MINT : SC_DIM));
+                if (sl) { int32_t bh = 10 + (int32_t)sl * 6; cv_rect(sx + 2, Y + 108 - bh, 7, bh, play ? T_TEXT : SC_AMBER); }
+                if (play) cv_rect(sx + 2, Y + 113, 7, 4, T_TEXT);
+            }
+            char b[20]; str_cpy(b, "B", sizeof b); fmt_int(b + 1, (int32_t)bar + 1);
+            str_cpy(b + str_len(b), " K:", sizeof b - str_len(b)); fmt_int(b + str_len(b), (int32_t)kh);
+            str_cpy(b + str_len(b), " S:", sizeof b - str_len(b)); fmt_int(b + str_len(b), (int32_t)sh);
+            sc_px_text(X + 4, Y + 122, b, T_TEXT, 2, 2, 14);
+        } else if (ak == 1u) { /* GEN DR K2: GIANT Polyrhythm Radar + Big Count */
+            int32_t cx = X + 64, cy = Y + 72;
+            for (int32_t a = 0; a < 256; a += 12) {
+                cv_rect(cx + (sc_cos256(a) * 52) / 256 - 1, cy + (sc_sin256(a) * 52) / 256 - 1, 2, 2, SC_DIM);
+                cv_rect(cx + (sc_cos256(a) * 30) / 256 - 1, cy + (sc_sin256(a) * 30) / 256 - 1, 2, 2, SC_GRID);
+            }
+            int32_t sa = 192 + (int32_t)ph * 16;
+            if (song.playing) sc_line3(cx, cy, cx + (sc_cos256(sa) * 48) / 256, cy + (sc_sin256(sa) * 48) / 256, SC_MINT);
+            uint32_t hh = 0, pp = 0;
+            for (uint32_t s = 0; s < 16u; s++) {
+                uint32_t hl = 0, pl = 0;
+                for (uint32_t l = 0; l < 16u; l++) {
+                    if (!dstep_has(&ds[s], l)) continue;
+                    if (ST_LANE_CATEGORY[l] == 2u) hl = 1;
+                    if (ST_LANE_CATEGORY[l] == 3u) pl = 1;
+                }
+                int32_t a = 192 + (int32_t)s * 16;
+                int play = song.playing && s == ph;
+                if (hl) { hh++; cv_rect(cx + (sc_cos256(a) * 52) / 256 - 4, cy + (sc_sin256(a) * 52) / 256 - 4, 8, 8, play ? T_TEXT : acc); }
+                if (pl) { pp++; cv_rect(cx + (sc_cos256(a) * 30) / 256 - 3, cy + (sc_sin256(a) * 30) / 256 - 3, 7, 7, play ? T_TEXT : SC_AMBER); }
+            }
+            sc_px_text(X + 132, Y + 28, "HAT", acc, 2, 2, 4);
+            char n[8]; fmt_int(n, (int32_t)hh); sc_px_text(X + 132, Y + 48, n, T_TEXT, 3, 3, 2);
+            sc_px_text(X + 132, Y + 82, "PRC", SC_AMBER, 2, 2, 4);
+            fmt_int(n, (int32_t)pp); sc_px_text(X + 132, Y + 102, n, T_TEXT, 3, 3, 2);
+        } else if (ak == 2u) { /* GEN DR K3: GIANT Chunky Kick & Snare FM Scope */
+            uint32_t kd = stattic_drum_dna[0], sd = stattic_drum_dna[3];
+            sc_px_text(X + 4, Y + 4, "KICK / SNARE", acc, 2, 2, 12);
+            cv_rect(X + W / 2, Y + 26, 2, 108, SC_DIM);
+            int32_t my = Y + 80, px = X + 4, py = my;
+            uint32_t ph0 = sc.frame * 6u;
+            for (int32_t i = 0; i <= 96; i += 4) {
+                int32_t env = 42 - (i * 42) / 96;
+                ph0 += 20u + (kd & 31u) * (uint32_t)(96 - i) / 96u;
+                int32_t y = my - (sc_sin256((int32_t)ph0) * env) / 256;
+                if (i > 0) sc_line3(px, py, X + 4 + i, y, acc);
+                px = X + 4 + i; py = y;
+            }
+            px = X + W / 2 + 6; py = my;
+            for (int32_t i = 0; i <= 96; i += 4) {
+                int32_t env = 40 - (i * 40) / 96;
+                int32_t nz = (int32_t)(st_mix32(sd ^ (uint32_t)i * 7919u ^ (sc.frame >> 1) * 313u) & 511u) - 256;
+                int32_t y = my - (nz * env) / 256;
+                if (i > 0) sc_line3(px, py, X + W / 2 + 6 + i, y, SC_AMBER);
+                px = X + W / 2 + 6 + i; py = y;
+            }
+        } else { /* GEN DR K4: GIANT Chunky Hat Spectrum + Perc Ping */
+            uint32_t hd = stattic_drum_dna[6], pd = stattic_drum_dna[9];
+            sc_px_text(X + 4, Y + 4, "HAT / PERC", acc, 2, 2, 12);
+            for (uint32_t b = 0; b < 6u; b++) {
+                int32_t bh = 18 + (int32_t)(st_mix32(hd ^ (b * 2654435761u) ^ (sc.hat_flash ? sc.frame * 97u : 0u)) % 78u);
+                cv_rect(X + 6 + (int32_t)b * 16, Y + 128 - bh, 12, bh, bh > 72 ? T_TEXT : acc);
+            }
+            int32_t my = Y + 80, px = X + 112, py = my;
+            for (int32_t i = 0; i <= 96; i += 4) {
+                int32_t env = 42 - (i * 42) / 96;
+                int32_t m = sc_sin256(i * (int32_t)(16u + (pd & 15u)) + (int32_t)sc.frame * 6);
+                int32_t y = my - (sc_sin256(i * 12 + (m * env) / 64) * env) / 256;
+                if (i > 0) sc_line3(px, py, X + 112 + i, y, SC_AMBER);
+                px = X + 112 + i; py = y;
+            }
         }
-        uint16_t dcol = d > 0 ? SC_MINT : SC_CORAL;
-        uint32_t dn = str_len(dbuf);
-        int32_t dw = (int32_t)(dn * 6u + 5u);
-        cv_rect(228 - dw, 62, dw, 12, dcol);
-        snow_text(228 - dw + 3, 65, dbuf, T_INK, 6);
-        sc_text_r(228 - dw - 4, 65, vbuf, acc, 7);
-    } else {
-        sc_text_r(226, 65, vbuf, acc, 8);
+        return;
     }
-    cv_rect(12, 75, 216, 1, SC_GRID);
 
-    /* Dispatch to the dedicated animated page of the active knob */
-    if (page == SN_HOME_GEN) {
-        if (is_drum(t)) {
-            if (ak == 0u) sc_vis_dr_rtm_ks(t, acc);
-            else if (ak == 1u) sc_vis_dr_rtm_hp(t, acc);
-            else if (ak == 2u) sc_vis_dr_snd_ks(acc);
-            else sc_vis_dr_snd_hp(acc);
-        } else {
-            if (ak == 0u) sc_vis_mel_seq(t, acc);
-            else if (ak == 1u) sc_vis_mel_snd(t, acc);
-            else if (ak == 2u) sc_vis_mel_lfo(t, acc);
-            else sc_vis_mel_fx(t, acc);
+    /* Melodic BS / SY / CH full-width chunky GEN pages */
+    if (ak == 0u) { /* GEN SEQ: HUGE Chunky Piano-Roll */
+        uint32_t now = sc_step_now(t), bar = (now >> 4) & 3u, ph = now & 15u;
+        uint32_t tk = (uint32_t)(t - trk);
+        int pend = tk < NTRK && stattic_change[tk].armed && (stattic_change[tk].what & ST_CHANGE_PATTERN);
+        const step_t *st = &(pend ? stattic_change[tk].value.pattern.step : t->step)[bar * 16u];
+        int32_t lo = 127, hi = 0, hits = 0;
+        for (uint32_t s = 0; s < 16u; s++) if (st[s].time == ST_NOTE && st[s].n) {
+            hits++;
+            for (uint32_t j = 0; j < st[s].n && j < 4u; j++) { if (st[s].note[j] < lo) lo = st[s].note[j]; if (st[s].note[j] > hi) hi = st[s].note[j]; }
         }
-    } else if (page == SN_HOME_SYNTH) {
-        if (is_drum(t)) {
-            if (ak == 0u) sc_vis_dr_filter(t, acc);
-            else if (ak == 1u) sc_vis_dr_drive(t, acc);
-            else if (ak == 2u) sc_vis_dr_bend(t, acc);
-            else sc_vis_dr_len(t, acc);
-        } else {
-            if (ak == 0u) sc_vis_syn_tone(t, acc);
-            else if (ak == 1u) sc_vis_syn_shape(t, acc);
-            else if (ak == 2u) sc_vis_syn_hammer(t, acc);
-            else sc_vis_syn_decay(t, acc);
+        if (lo > hi) { lo = 48; hi = 72; } if (hi - lo < 12) { lo -= 4; hi += 8; }
+        sc_px_text(X + 4, Y + 4, "PIANO ROLL", acc, 2, 2, 10);
+        for (uint32_t s = 0; s < 16u; s++) {
+            int32_t sx = X + 4 + (int32_t)s * 13;
+            int play = song.playing && s == ph;
+            if (play) cv_rect(sx + 4, Y + 24, 3, 90, SC_GRID);
+            if (st[s].time == ST_NOTE && st[s].n) {
+                for (uint32_t j = 0; j < st[s].n && j < 4u; j++) {
+                    int32_t ny = clamp(Y + 102 - ((int32_t)st[s].note[j] - lo) * 72 / (hi - lo), Y + 28, Y + 104);
+                    cv_rect(sx, ny - 4, 11, 9, play ? T_TEXT : (j == 0u ? acc : SC_AMBER));
+                    cv_rect(sx, ny - 4, 3, 9, T_TEXT);
+                }
+            }
+            if (play) cv_rect(sx + 1, Y + 114, 9, 4, T_TEXT);
         }
-    } else {
-        if (ak == 0u) sc_vis_mix_vol(k, acc);
-        else if (ak == 1u) sc_vis_mix_pan(t, acc);
-        else if (ak == 2u) sc_vis_mix_flr(t, acc);
-        else sc_vis_mix_wdt(t, acc);
-    }
-
-    /* Sleek 1px retro CRT scanline sweep when switching knob pages */
-    if (sc.wipe) {
-        int32_t wy = STG_Y + (int32_t)(3u - sc.wipe) * 26 + 8;
-        cv_rect(STG_X, wy, STG_W, 1, T_TEXT);
-        sc_dither(STG_X, wy + 1, STG_W, 2, acc);
+        char b[16]; str_cpy(b, "BAR ", sizeof b); fmt_int(b + 4, (int32_t)bar + 1);
+        str_cpy(b + str_len(b), " N:", sizeof b - str_len(b)); fmt_int(b + str_len(b), hits);
+        sc_px_text(X + 4, Y + 122, b, T_TEXT, 2, 2, 12);
+    } else if (ak == 1u) { /* GEN SND: GIANT FM Waveform + Big Ratio */
+        int32_t ratio = clamp(t->p[SN_RATIO] >> 4, 1, 6), tone = clamp(t->p[P_E0], 0, 127);
+        sc_px_text(X + 4, Y + 4, "FM ENGINE", acc, 2, 2, 10);
+        int32_t my = Y + 72, px = X + 6, py = my, mod = 16 + (tone * 96) / 127;
+        cv_rect(X + 6, my, W - 12, 2, SC_GRID);
+        for (int32_t i = 0; i <= 204; i += 4) {
+            int32_t a = i * 3 + (int32_t)sc.frame * 5;
+            int32_t y = my - (sc_sin256(a + (sc_sin256(a * ratio) * mod) / 128) * 42) / 256;
+            if (i > 0) sc_line3(px, py, X + 6 + i, y, turning ? T_TEXT : acc);
+            px = X + 6 + i; py = y;
+        }
+        char b[16]; str_cpy(b, "RAT ", sizeof b); fmt_int(b + 4, ratio); str_cpy(b + str_len(b), "X  FM:", sizeof b - str_len(b)); fmt_int(b + str_len(b), tone * 100 / 127);
+        sc_px_text(X + 4, Y + 122, b, SC_AMBER, 2, 2, 14);
+    } else if (ak == 2u) { /* GEN LFO: GIANT Scrolling LFO Wave */
+        int32_t rate = clamp(t->p[P_LRATE], 0, 127);
+        uint32_t wave = (uint32_t)clamp(t->p[P_LWAVE], 0, 5);
+        static const char *const wn[6] = {"SINE", "TRI", "SAW", "SQR", "S&H", "RND"};
+        sc_px_text(X + 4, Y + 4, "MOD LFO", acc, 2, 2, 8);
+        int32_t my = Y + 72, px = X + 6, py = my, step = 2 + (rate * 5) / 127, scrl = (int32_t)(sc.frame * (uint32_t)(2 + rate / 22));
+        cv_rect(X + 6, my, W - 12, 2, SC_GRID);
+        for (int32_t i = 0; i <= 204; i += 4) {
+            int32_t ph = (i * step + scrl) & 255;
+            int32_t v = wave == 0u ? sc_sin256(ph) : wave == 1u ? (ph < 128 ? ph * 4 - 256 : 768 - ph * 4) : wave == 2u ? ph * 2 - 256 : wave == 3u ? (ph < 128 ? 220 : -220) : ((int32_t)(st_mix32((uint32_t)((i * step + scrl) >> 5)) & 511u) - 256);
+            int32_t y = my - (v * 38) / 256;
+            if (i > 0) sc_line3(px, py, X + 6 + i, y, acc);
+            px = X + 6 + i; py = y;
+        }
+        sc_px_text(X + 4, Y + 122, wn[wave % 6u], SC_AMBER, 2, 2, 5);
+        char rb[12]; str_cpy(rb, "RT:", sizeof rb); fmt_int(rb + 3, rate);
+        sc_px_text_r(X + W - 4, Y + 122, rb, T_TEXT, 2, 2, 7);
+    } else { /* GEN FX / LOCKS: 4 GIANT Chunky FX Towers */
+        static const char *const nm[4] = {"DL", "RV", "CH", "DS"};
+        int32_t vals[4] = {t->p[P_DLY], t->p[P_REV], t->p[P_CHOR], t->p[P_DIST]};
+        uint16_t cols[4] = {acc, SC_MINT, SC_CYAN, SC_CORAL};
+        sc_px_text(X + 4, Y + 4, t == &trk[0] ? "P-LOCKS" : "FX RACK", acc, 2, 2, 8);
+        for (uint32_t m = 0; m < 4u; m++) {
+            int32_t bx = X + 6 + (int32_t)m * 52;
+            int32_t h = clamp(vals[m] * 86 / 127, 6, 86);
+            cv_frame(bx, Y + 28, 46, 90, vals[m] > 0 ? cols[m] : SC_DIM);
+            for (int32_t s = 0; s < h; s += 8) cv_rect(bx + 6, Y + 114 - s, 34, 5, cols[m]);
+            sc_px_text_c(bx + 23, Y + 122, nm[m], T_TEXT, 2, 2, 2);
+        }
     }
 }
 
-static UI_SMALL void sc_draw_knob_dock(uint32_t page, const track_t *t, uint32_t ak)
-{
-    uint16_t acc = T_THEME;
-    for (uint32_t i = 0; i < 4u; i++) {
-        int32_t x = 8 + (int32_t)i * 57, y = 169, w = 53, h = 68;
-        int32_t cx = x + 26, cy = y + 34;
-        int active = (i == ak);
-        int turning = (sc.knob_pulse[i] > 0u);
-
-        /* Knob card frame */
-        if (active) {
-            sc_bevel_box(x, y, w, h, SC_PANEL, acc, T_TEXT);
-            cv_rect(x + 2, y + 1, w - 4, 2, acc);
-        } else {
-            cv_rect(x, y, w, h, SC_PANEL);
-            cv_frame(x, y, w, h, SC_DIM);
-        }
-
-        /* Top short label */
-        sc_text_c(cx, y + 5, sc_knob_short_name(t, page, i), active ? T_TEXT : T_MID, 4);
-
-        /* Outer pixel arc / 360-deg encoder gear */
-        int32_t needle_ang;
-        if (page == SN_HOME_GEN) {
-            /* Infinite 360-deg mechanical pixel encoder ring */
-            int32_t base_a = (int32_t)sc.gen_angle[i] * 4;
-            needle_ang = base_a;
-            for (int32_t seg = 0; seg < 12; seg++) {
-                int32_t a = (base_a + seg * 256 / 12) & 255;
-                int32_t px = cx + (sc_cos256(a) * 16) / 256;
-                int32_t py = cy + (sc_sin256(a) * 16) / 256;
-                uint16_t col = (seg == 0) ? T_TEXT : (turning && seg <= 2 ? acc : (active ? SC_RIM : SC_DIM));
-                sc_blk2(px - 1, py - 1, col);
-            }
-        } else {
-            int32_t pct = clamp(sc_knob_pct(t, page, i), 0, 100);
-            int bip = sc_is_bipolar(t, page, i);
-            needle_ang = 96 + (pct * 192) / 100;
-            for (int32_t seg = 0; seg < 15; seg++) {
-                int32_t spct = seg * 100 / 14;
-                int32_t a = 96 + (seg * 192) / 14;
-                int32_t px = cx + (sc_cos256(a) * 16) / 256;
-                int32_t py = cy + (sc_sin256(a) * 16) / 256;
-                int lit = bip ? ((pct >= 50) ? (spct >= 50 && spct <= pct) : (spct <= 50 && spct >= pct))
-                              : (spct <= pct);
-                uint16_t col = lit ? (active ? acc : T_MID) : SC_GRID;
-                if (bip && seg == 7) col = T_TEXT;
-                sc_blk2(px - 1, py - 1, col);
-            }
-        }
-
-        /* Beveled pixel rotary knob cap (r = 10) */
-        for (int32_t dy = -9; dy <= 9; dy++) {
-            for (int32_t dx = -9; dx <= 9; dx++) {
-                int32_t d2 = dx * dx + dy * dy;
-                if (d2 > 90) continue;
-                uint16_t col = SC_KNOB;
-                if (d2 >= 72) col = (dx + dy < 0) ? (active ? T_TEXT : SC_RIM) : SC_DIM;
-                cv_pset(cx + dx, cy + dy, col);
-            }
-        }
-
-        /* Rotating pixel indicator needle inside the cap */
-        int32_t nx = cx + (sc_cos256(needle_ang) * 8) / 256;
-        int32_t ny = cy + (sc_sin256(needle_ang) * 8) / 256;
-        sc_line2(cx, cy, nx, ny, active ? (turning ? SC_MINT : T_TEXT) : T_MID);
-        sc_blk2(cx - 1, cy - 1, active ? acc : SC_DIM);
-
-        /* Spin direction pixel arrows flashing when knob is turned */
-        if (turning) {
-            uint16_t acol = sc.knob_dir[i] > 0 ? SC_MINT : SC_CORAL;
-            sc_arrow(sc.knob_dir[i] > 0 ? x + w - 7 : x + 3, cy, sc.knob_dir[i], acol);
-        }
-
-        /* Bottom numeric/status readout */
-        char vbuf[8];
-        sc_fmt_knob_val(vbuf, sizeof vbuf, t, page, i);
-        sc_text_c(cx, y + 57, vbuf, active ? acc : T_MID, 5);
-    }
-}
-
+/* ============================================================================
+ * MAIN ENTRY: FULL-SCREEN BIG KNOB STAGE + BOLD 4-TAB KNOB BAR
+ * ============================================================================ */
 static UI_SMALL void stattic_scene_draw(uint32_t page, uint32_t k, const track_t *t, uint32_t ak)
 {
     if (!sc.inited) sc_init();
-    sc_draw_hero(page, k, t, ak & 3u);
-    sc_draw_knob_dock(page, t, ak & 3u);
+    ak &= 3u;
+    uint16_t acc = T_THEME;
+
+    /* Main Framed Retro CRT Stage: x = 6..234, y = 64..216 (228 x 152 px!) */
+    sc_bevel_big(6, 64, 228, 152, SC_PANEL, SC_DIM, acc);
+
+    /* Subtle 16x16 retro pixel grid */
+    for (int32_t gy = 76; gy < 210; gy += 16) {
+        if ((uint32_t)(gy + cv_oy) >= cv_h) continue;
+        for (int32_t gx = 16; gx < 226; gx += 16) cv_rect(gx, gy, 2, 2, SC_GRID);
+    }
+
+    if (page == SN_HOME_GEN) {
+        sc_vis_gen_full(t, ak, acc);
+    } else {
+        /* Left: GIANT 92x92 animated rotary knob + HUGE value! */
+        sc_draw_giant_knob(62, 126, t, page, ak, acc);
+        /* Vertical divider */
+        cv_rect(114, 72, 2, 136, SC_GRID);
+        /* Right: BIG chunky parameter visualizer + big delta badge! */
+        if (page == SN_HOME_SYNTH) sc_vis_right_synth(t, ak, acc);
+        else sc_vis_right_mix(k, t, ak, acc);
+        sc_big_delta_badge(228, 70, page, ak);
+    }
+
+    /* Sleek 2px CRT scanline sweep on knob page switch */
+    if (sc.wipe) {
+        int32_t wy = 72 + (int32_t)(3u - sc.wipe) * 44;
+        cv_rect(10, wy, 220, 2, T_TEXT);
+    }
+
+    /* Bottom Bold 4-Knob Tab Strip (y = 219..239, 4 big 54x20 tabs — 2x font!) */
+    for (uint32_t i = 0; i < 4u; i++) {
+        int32_t tx = 6 + (int32_t)i * 58;
+        int active = (i == ak);
+        cv_rect(tx, 219, 54, 20, active ? acc : SC_PANEL);
+        cv_frame(tx, 219, 54, 20, active ? T_TEXT : SC_DIM);
+        sc_px_text_c(tx + 27, 222, sc_knob_name(t, page, i), active ? T_INK : T_MID, 2, 2, 4);
+    }
 }
