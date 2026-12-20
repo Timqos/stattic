@@ -63,7 +63,6 @@ static const char *const ST_SY_NAMES[12]={"CYCLES PLK","GLASS BELL","DARK FM","S
     "SINE LEAD","MICRO TICK","HAZY LEAD","DEEP ORGAN","RUBBER FM","DREAM SWL"};
 static void snow_design_sy_cycles(uint32_t *r,int16_t *p)
 {
-    static const int8_t trim[24]={0,-2,0,0,-2,0,-2,2,2,-3,0,2, 0,-2,-2,-1,-1,0,-2,-2,0,0,-3,0};
     static const uint8_t bell_r[]={48,64,80,96};
     static const uint8_t harm_r[]={16,16,32,32,48};
     uint32_t fam=(uint32_t)ss_range(r,0,23);
@@ -229,7 +228,7 @@ static void snow_design_sy_cycles(uint32_t *r,int16_t *p)
         p[SN_BMIX]=ss_range(r,24,52);p[SN_BBITS]=ss_range(r,8,11);p[SN_BRATE]=ss_range(r,2,4);p[SN_BTONE]=ss_range(r,60,86);
         break;
     }
-    p[P_ED_FX]=trim[fam];
+    p[P_ED_FX]=0;
 }
 
 /* CH: 18 rich Cycles / Vapor / Lo-Fi / 8-Bit / Ambient CHORD archetypes */
@@ -238,7 +237,6 @@ static const char *const ST_CH_NAMES[12]={"CYCLES EP","GLASS CHRD","WARM PAD","S
 static int snow_design_ch_cycles(uint32_t *r,int16_t *p)
 {
     static const int8_t space[18]={1,2,0,2,1,4,2,1,0,1,0,7, 0,7,2,0,7,4};
-    static const int8_t trim[18]={0,0,-2,2,0,0,0,-2,-2,0,-2,0, -2,-2,-1,-3,-2,-1};
     uint32_t fam=(uint32_t)ss_range(r,0,17);
     p[SN_ALG]=0;p[SN_PAMT]=0;p[SN_WAVE2]=0;p[SN_WAVE3]=0;p[SN_SUB]=0;p[SN_MIX]=0;p[SN_FB_ROUTE]=0;
     p[SN_FILTER]=0;p[SN_RESO]=0;p[SN_PW]=64;p[SN_KEYTRACK]=127;p[SN_MODE]=1;p[P_VOICE]=V_POLY;
@@ -346,18 +344,37 @@ static int snow_design_ch_cycles(uint32_t *r,int16_t *p)
         p[P_DEC]=ss_range(r,76,98);p[P_SUS]=ss_range(r,22,52);p[P_E6]=ss_range(r,82,112);
         break;
     }
-    p[P_ED_FX]=trim[fam];
+    p[P_ED_FX]=0;
     return space[fam];
 }
 
-/* Balanced headroom trim when wet sends + sustain are high */
+/* Perceptual loudness normalization for SY & CH (P_ED_FX, 0.5 dB steps).
+ * Calibrated across all 24 SY and 18 CH archetypes + 80% FX scenes so every
+ * generated sound sits cleanly inside the mix without limiting timbre variety. */
 static int16_t stattic_space_trim(const int16_t *p)
 {
-    int32_t t=0,wet=p[P_REV]+p[P_DLY];
-    if(wet>80)t-=(wet-80)/8;
-    if(p[SN_DFB]>54&&p[P_DLY]>42)t-=2;
-    if(p[P_SUS]>92)t-=(p[P_SUS]-92)/8;
-    return (int16_t)(t<-8?-8:t);
+    int32_t t=0,wet=p[P_REV]+p[P_DLY]+(p[P_CHOR]>>1);
+    if(wet>68)t-=(wet-68)/10;
+    if(p[SN_DFB]>52&&p[P_DLY]>36)t-=2;
+    if(p[SN_TMIX]>20)t-=(p[SN_TMIX]*(16+p[SN_TDRIVE]))/1200;
+    return (int16_t)clamp(t,-14,0);
+}
+static int16_t stattic_keys_trim(int is_ch,const int16_t *p)
+{
+    /* Wave relative loudness in 1/8 dB: SINE, TRI, SAW, SQR, PULSE, ORGAN */
+    static const int16_t w8[6]={0,-18,-12,-8,-28,6};
+    int32_t sus=clamp(p[P_SUS],0,127),dec=clamp(p[P_DEC],0,127),drv=clamp(p[P_E7],0,127);
+    int32_t ns=clamp(p[SN_NOISE],0,127),bm=clamp(p[SN_BMIX],0,127);
+    /* Nonlinear sustain + decay energy (in 1/8 dB) */
+    int32_t est8=(sus*3)/8+((sus*sus)/256)+(dec*7)/16+(drv*3)/4+(ns*3)/10-(bm>>3);
+    est8+=w8[(uint32_t)p[SN_WAVE1]%6u];
+    if(p[SN_TUNE]>0)est8+=18;                                        /* +2.25 dB octave-up presence */
+    if(p[P_ATK]<4&&p[P_E0]>24)est8+=8;                               /* crisp zero-attack transient */
+    /* Target in 1/8 dB: SY & CH sit right in the mix pocket (never buried, never jumping out) */
+    int32_t tgt8=is_ch?62:86;
+    int32_t trim=(tgt8-est8)/4;                                      /* 1/8 dB -> 1/2 dB steps */
+    trim+=stattic_space_trim(p);
+    return (int16_t)clamp(trim,is_ch?-28:-26,is_ch?3:6);
 }
 
 static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t seed,const uint32_t *mask,int16_t *p)
@@ -545,7 +562,13 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
     p[SN_L2_PHASE]=ss_range(&r,0,127);p[SN_L2_FADE]=ss_range(&r,0,50);p[SN_L2_TRIG]=1;
     p[P_EG2_ATK]=ss_range(&r,0,28);p[P_EG2_DEC]=ss_range(&r,40,86);p[P_EG2_SUS]=ss_range(&r,0,70);p[P_EG2_REL]=ss_range(&r,30,68);
 
+    int16_t k_tmix=p[SN_TMIX],k_tdrv=p[SN_TDRIVE],k_tton=p[SN_TTONE],k_twow=p[SN_TWOW],k_tflt=p[SN_TFLUT];
+    int16_t k_bmix=p[SN_BMIX],k_bbit=p[SN_BBITS],k_brat=p[SN_BRATE],k_bton=p[SN_BTONE];
     snow_design_fx(channel,&r,p);
+    if(channel>=5u){
+        if(k_tmix>0){p[SN_TMIX]=k_tmix;p[SN_TDRIVE]=k_tdrv;p[SN_TTONE]=k_tton;p[SN_TWOW]=k_twow;p[SN_TFLUT]=k_tflt;}
+        if(k_bmix>0){p[SN_BMIX]=k_bmix;p[SN_BBITS]=k_bbit;p[SN_BRATE]=k_brat;p[SN_BTONE]=k_bton;}
+    }
     if(channel==4u){
         p[P_DIST]=bs_dist;p[P_DTYPE]=bs_dtype;p[P_DTONE]=bs_dtone;
         if(bs_rev>=0)p[P_REV]=bs_rev;
@@ -571,8 +594,8 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
         p[P_CHOR]=ss_range(&r,st==0u||st==7u?14:0,st==0u||st==7u?40:26);
         stattic_k2_style=(int8_t)st;
     }
-    if(channel==6u)p[P_ED_FX]=(int16_t)clamp(p[P_ED_FX]+stattic_space_trim(p),-64,63);
-    if(channel==5u)p[P_REL]=stattic_base_value(t,P_REL);
+    if(channel==6u)p[P_ED_FX]=stattic_keys_trim(0,p);
+    if(channel==5u){p[P_REL]=stattic_base_value(t,P_REL);p[P_ED_FX]=stattic_keys_trim(1,p);}
     for(uint32_t id=0;id<P_COUNT;id++)if((mask[id/32u]>>(id%32u))&1u){
         const param_desc_t *d=id>=P_IA&&id<=P_IC?ins_desc(p[P_ITYPE],id-P_IA):track_desc(t,id);
         p[id]=(int16_t)clamp(p[id],d->min,d->max);

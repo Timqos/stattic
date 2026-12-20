@@ -6,6 +6,7 @@ enum { ST_CHANGE_PATTERN=1,ST_CHANGE_SOUND=2,ST_CHANGE_SHOTS=4,ST_CHANGE_FADE=8 
  * ~3 ms, then back up over ~150 ms (stattic_mix.c stattic_fade_run). 0 = no fade, 1 = going down, 2 = coming up */
 static volatile uint8_t stattic_fade_stage[4];
 static int32_t stattic_fade_gain[4]={32767,32767,32767,32767};
+static int32_t stattic_keys_env[2];                  /* SY / CH smooth mix-pocket leveler state */
 typedef struct {
     union { step_t step[NSTEP];dstep_t drum[NSTEP]; };
     int8_t micro[NSTEP];

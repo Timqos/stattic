@@ -107,15 +107,14 @@ static void stattic_key_unify(void)
     uint32_t k=0;while(k<NPART&&trk[k].p[P_SCALE]<=0)k++;            /* (a part with a scale; else C minor's degrees) */
     if(k<NPART)stattic_key_set(trk[k].p[P_ROOT],trk[k].p[P_SCALE]);else stattic_key_set(trk[0].p[P_ROOT],2);
 }
-static int16_t stattic_ch_trim(const int16_t *p);
-/* (2026-12-13) power-on: SY's sound a percussion family (its factory presets are keys) */
 static void stattic_sy_boot_sound(void)
 {
     uint32_t own[ST_PARAM_WORDS];int16_t p[P_COUNT];
     memcpy(p,trk[0].p,sizeof p);snow_design_section(&trk[0],4,FAM_EDIT,own,p);memcpy(trk[0].p,p,sizeof p);
     memcpy(p,trk[1].p,sizeof p);snow_design_section(&trk[1],6,FAM_EDIT,own,p);memcpy(trk[1].p,p,sizeof p);
     memcpy(p,trk[2].p,sizeof p);snow_design_section(&trk[2],5,FAM_EDIT,own,p);memcpy(trk[2].p,p,sizeof p);
-    trk[2].p[P_ED_FX]=(int16_t)clamp(trk[2].p[P_ED_FX]+stattic_ch_trim(trk[2].p)+stattic_space_trim(trk[2].p),-64,63);
+    trk[1].p[P_ED_FX]=stattic_keys_trim(0,trk[1].p);
+    trk[2].p[P_ED_FX]=stattic_keys_trim(1,trk[2].p);
     {uint32_t r=0x5eed2026u;stattic_drum_random(stattic_drum_dna,0xFFFFu,&r);}
 }
 static void stattic_capture(uint32_t k,stattic_snapshot_t *s)
@@ -187,6 +186,7 @@ static void stattic_runtime_init(void)
     memset(stattic_current,0,sizeof stattic_current);memset(stattic_origin,0,sizeof stattic_origin);
     memset(stattic_step_time,0,sizeof stattic_step_time);
     memset(stattic_live_pass,0,sizeof stattic_live_pass);memset(snow_offset,0,sizeof snow_offset);
+    stattic_keys_env[0]=stattic_keys_env[1]=0;
     stattic_history_base=stattic_history_n=stattic_history_at=0;stattic_saved.valid=0;stattic_control_mask=15;
     stattic_staging=0;stattic_ms_pending=stattic_home_ms=0;stattic_global_restore.armed=0;
     for(uint32_t k=0;k<NTRK;k++)for(uint32_t slot=0;slot<ST_PATTERNS;slot++)
@@ -528,18 +528,6 @@ static void stattic_drum_locks(track_t *t,stattic_pattern_t *p,const int16_t *ba
         made++;
     }
 }
-/* (2026-11-08, the owner) CH's K2 sounds at about one loudness. A held three-note chord of the KEYS voice,
- * measured on the host for 300 random sounds (sustain, decay, drive and the wave explain 83 %, 1.6 dB rms):
- * ~ 0.126 dB a SUS step, 0.029 a DEC step, 0.103 a DRIVE step, and the wave. Above the presets' middle (70 dB
- * there) the sound's TRIM (P_ED_FX, 1/2 dB steps, applied with LEVEL) takes it down, at most 10 dB; quieter
- * sounds are left alone. Nothing else of the sound changes; a preset sets TRIM 0. */
-static int16_t stattic_ch_trim(const int16_t *p)
-{
-    static const int16_t wave8[6]={463,451,453,445,442,439};          /* SINE TRI SAW SQUARE PULSE ORGAN, 1/8 dB */
-    int32_t est8=(16*p[P_SUS]+4*p[P_DEC]+13*p[P_E7])/16+wave8[(uint32_t)p[SN_WAVE1]%6u];
-    int32_t over=est8-70*8;
-    return (int16_t)(over>0?-clamp((over+2)/4,0,20):0);
-}
 #include "stattic_dr_phrase.c"
 #include "stattic_dr_mutate.c"
 static uint32_t stattic_dr_snd_rng=0x9e3779b9u;
@@ -646,11 +634,8 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
             stattic_k2_lofi[k]=(uint8_t)bring;
         }
         if(knob==3u&&k<3u)stattic_k2_lofi[k]=0;
-        if(knob==3u&&k==2u){                              /* (CH's effects scene: its level kept with the wetter ones) */
-            next.p[P_ED_FX]=(int16_t)clamp(stattic_ch_trim(next.p)+stattic_space_trim(next.p),-64,63);mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);
-        }
-        if(knob==1u&&k==2u){                                 /* (the owner) CH: a loud new sound is trimmed down */
-            next.p[P_ED_FX]=(int16_t)clamp(next.p[P_ED_FX]+stattic_ch_trim(next.p)+stattic_space_trim(next.p),-64,63);mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);   /* (+ its space's level) */
+        if((knob==1u||knob==3u)&&(k==1u||k==2u)){        /* Loudness-normalize SY & CH on both K2 (sound) and K4 (FX) */
+            next.p[P_ED_FX]=stattic_keys_trim(k==2u,next.p);mask[P_ED_FX/32u]|=1u<<(P_ED_FX%32u);
         }
         if(k==1u){next.p[P_VOICE]=V_MONO;next.p[SN_PLAY_MODE]=1;}   /* (2026-12-16, the owner: SY one note at a time, none doubled) */
         if(k==TRK_DRUM&&knob==2u){next.p[SN_L2_DEST]=(int16_t)(1u+(uint32_t)next.p[SN_L2_DEST]%4u);if(!next.p[SN_L2_DEPTH])next.p[SN_L2_DEPTH]=24;}

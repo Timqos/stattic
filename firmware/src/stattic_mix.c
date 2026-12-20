@@ -94,12 +94,39 @@ static ST_HOT void mix_part_run(track_t *t,uint32_t n,mixacc_t *mx,int32_t *b)
     /* The drum player already applies its channel LEVEL before the rack.
      * Synth parts apply it here; pan/width cover the rack's complete output. */
     if(is_drum(t))lvl=4096;
-    int32_t pan=t->p[P_PAN],gl=4096-(pan>0?pan*64:0),gr=4096+(pan<0?pan*64:0);
-    int32_t l0=t->mix_on?t->lvl:lvl,p0=t->mix_on?t->gpl:gl,q0=t->mix_on?t->gpr:gr;
-    t->lvl=mix_glide(l0,lvl);t->gpl=mix_glide(p0,gl);t->gpr=mix_glide(q0,gr);t->mix_on=1;
     int32_t pk=t->peak,drum=is_drum(t);
     static const int32_t no_side[CTL];
     const int32_t *rack_side=drum||k==0u?no_side:snow_fx[k%NPART].side;   /* (DR, BS: no rack of their own) */
+    /* Transparent mix-pocket leveler on SY (k=1) & CH (k=2): keeps loud K2/K4/LFO
+     * combos from jumping out of the mix without limiting synthesis variety or P_LEVEL. */
+    if(k==1u||k==2u){
+        int32_t env=stattic_keys_env[k-1u],det=0;
+        if(!asleep&&t->p[P_LEVEL]){
+            int32_t sum_a=0,bpk=0;
+            for(i=0;i<n;i++){
+                int32_t sd=rack_side[i]+side[i],ll=b[i]+sd,rr=b[i]-sd;
+                int32_t al=ll<0?-ll:ll,ar=rr<0?-rr:rr,m=al>ar?al:ar;
+                sum_a+=(al+ar)>>1;
+                if(m>bpk)bpk=m;
+            }
+            int32_t nom=LEVEL_Q12[clamp(96+t->p[P_ED_FX],1,127)];
+            int32_t avg=sum_a>>CTL_LOG2,pkd=(bpk*3)>>4;
+            det=MULQ12R(avg>pkd?avg:pkd,nom,2);
+        }
+        if(det>env)env+=(det-env)>>(det>4200?1:3);
+        else{env-=(env-det)>>8;if(env<64&&!det)env=0;}
+        stattic_keys_env[k-1u]=env;
+        int32_t ceil=k==1u?2600:2800;
+        if(env>ceil){
+            int32_t eff=ceil+((env-ceil)>>2);
+            int32_t att=(int32_t)(((uint32_t)eff<<12)/(uint32_t)env);
+            if(att<1450)att=1450;                                        /* at most -9 dB gentle tuck */
+            lvl=MULQ12R(lvl,att,2);
+        }
+    }
+    int32_t pan=t->p[P_PAN],gl=4096-(pan>0?pan*64:0),gr=4096+(pan<0?pan*64:0);
+    int32_t l0=t->mix_on?t->lvl:lvl,p0=t->mix_on?t->gpl:gl,q0=t->mix_on?t->gpr:gr;
+    t->lvl=mix_glide(l0,lvl);t->gpl=mix_glide(p0,gl);t->gpr=mix_glide(q0,gr);t->mix_on=1;
     /* (the owner) DR and BS feed the shared effects with their mix (post level, mute, pan) */
     int32_t *snd=drum?stattic_dr_send[stattic_blk&1u]:k==0u?stattic_bs_send:0;
     int32_t samt=drum?20000:t->p[SN_FX_BYPASS]?0:send_thr(t->p[P_REV]*258,thr_rev);
