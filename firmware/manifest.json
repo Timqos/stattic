@@ -1,13 +1,13 @@
 {
   "version": "STATTIC 0.9.0-S1",
   "product": "FM-1_990",
-  "package": "stattic-0.9.0-sloop-rc1-2bc501b.fwsc",
-  "package_sha256": "68a8cdffad377fc5432abc51d693be98ca85ecc45f4bd9f3a6ef3ab3157f7580",
+  "package": "stattic-0.9.0-sloop-rc1-117fc89.fwsc",
+  "package_sha256": "5dc1d631377fa1a31cccee6deb9093f6b2a712b1b66b1f354590f7f5454473e3",
   "package_bytes": 611645,
-  "app_sha256": "4d18bfdafc40acd61450b42ebd25435eb17e30e31a795e0cc9eb22c113a52fd1",
-  "app_bytes": 476124,
+  "app_sha256": "27d7b3bc19c098dc601625c725e77e0b91ba7e95c038e67e05c1bb0fc923810c",
+  "app_bytes": 474224,
   "loader_sha256": "547a9c8d251dd71588286ae429cade84f672d8a6b6c7a9b4d3bc92f33ddb7e5b",
-  "source_commit": "2bc501bee153e00dbbe7796a9c99c84421058ede",
+  "source_commit": "117fc891f31c51e11c4200fe63db935517843095",
   "source_dirty": false,
   "sloop_base": "bac9c05ea7627449405aa10e48da21d75b6c8c56",
   "configuration": {
@@ -29,7 +29,7 @@
     ".ram_text: 925 insns, no calls",
     ".c1_text: 160 B, the second core's loop in RAM",
     ".hot_text: 23732 B of render code run from SRAM",
-    "image 476124 B; RAM .data+.bss 97788 B of 98304; lowram 28716 B of 29384; pool 333712 B of 344064",
+    "image 474224 B; RAM .data+.bss 97788 B of 98304; lowram 28716 B of 29384; pool 333712 B of 344064",
     "register access: hal/ only (src/, loader/ clean)"
   ],
   "hardware_audio_validation": "pending",
