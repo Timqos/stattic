@@ -63,8 +63,7 @@ jobs:
           path: |
             build/stattic-web/stattic.wasm
             build/stattic-web/build.json
-            web/stattic/sim/
-            web/stattic/shared/
+            web/stattic/
           retention-days: 30
           if-no-files-found: error
       - name: Firmware package
@@ -137,15 +136,25 @@ jobs:
           status.write_text(json.dumps(st, indent=2) + '\n')
           print('published', name, digest)
           sim = Path('sim')
-          if (sim / 'build/stattic-web/stattic.wasm').exists():     # the simulator of this very build
+          if (sim / 'build/stattic-web/stattic.wasm').exists():     # the simulator + updated site of this very build
               web = json.loads((sim / 'build/stattic-web/build.json').read_text())
+              src_web = sim / 'web/stattic'
+              for old in (site / 'img').glob('home1-astro.png'): old.unlink()
+              for old in (site / 'img').glob('home1-ufo.png'): old.unlink()
+              for old in (site / 'img').glob('home2-comet.png'): old.unlink()
+              for old in (site / 'img').glob('home3-planet.png'): old.unlink()
+              for f in src_web.rglob('*'):
+                  if f.is_file():
+                      rel = f.relative_to(src_web)
+                      if str(rel) in ('install/config.json', 'sim/build.json', 'hardware-status.json'):
+                          continue
+                      dst = site / rel
+                      dst.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copy(f, dst)
               shutil.copy(sim / 'build/stattic-web/stattic.wasm', site / 'sim/stattic.wasm')
-              for d in ('sim', 'shared'):
-                  for f in (sim / 'web/stattic' / d).glob('*'):
-                      if f.is_file():shutil.copy(f, site / d / f.name)
               web.update(version=label, firmware_package=name)
               (site / 'sim/build.json').write_text(json.dumps(web, indent=2) + '\n')
-              print('simulator', web['wasm_sha256'])
+              print('simulator + site', web['wasm_sha256'])
           else:
               print('no simulator in this run: the site keeps the previous one')
           PY

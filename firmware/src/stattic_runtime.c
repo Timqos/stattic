@@ -636,13 +636,13 @@ static int stattic_prepare(uint32_t k,uint32_t knob)
             static const uint8_t space[]={P_REV,P_DLY,P_CHOR,SN_RSIZE,SN_RDAMP,SN_RPRE,SN_RTYPE,SN_DSYNC,SN_DTIME,SN_DFB,SN_DCOLOR,SN_DWIDTH};
             for(uint32_t i=0;i<NELEM(space);i++)mask[space[i]/32u]|=1u<<(space[i]%32u);
         }
-        if(knob==1u&&(k==1u||k==2u)){                    /* Only bring gentle tape when the sound wants it; never force bitcrush */
+        if(knob==1u&&(k==1u||k==2u)){                    /* Bring tape or warm filtered lo-fi crush when the archetype requests it */
             static const uint8_t tape[]={SN_TMIX,SN_TDRIVE,SN_TTONE,SN_TWOW,SN_TFLUT},crush[]={SN_BMIX,SN_BBITS,SN_BRATE,SN_BTONE};
-            uint32_t bring=next.p[SN_TMIX]>0?1u:0u;
+            uint32_t bring=(next.p[SN_TMIX]>0?1u:0u)|(next.p[SN_BMIX]>0?2u:0u);
             for(uint32_t i=0;i<NELEM(tape);i++)mask[tape[i]/32u]|=1u<<(tape[i]%32u);
             for(uint32_t i=0;i<NELEM(crush);i++)mask[crush[i]/32u]|=1u<<(crush[i]%32u);
             if(!(bring&1u))next.p[SN_TMIX]=0;
-            next.p[SN_BMIX]=0;
+            if(!(bring&2u))next.p[SN_BMIX]=0;
             stattic_k2_lofi[k]=(uint8_t)bring;
         }
         if(knob==3u&&k<3u)stattic_k2_lofi[k]=0;

@@ -630,9 +630,18 @@ static UI_SMALL void sc_vis_gen_full(const track_t *t, uint32_t ak, uint16_t acc
         }
         char b[16]; str_cpy(b, "RAT ", sizeof b); fmt_int(b + 4, ratio); str_cpy(b + str_len(b), "X  FM:", sizeof b - str_len(b)); fmt_int(b + str_len(b), tone * 100 / 127);
         sc_px_text(X + 4, Y + 122, b, SC_AMBER, 2, 2, 14);
-    } else if (ak == 2u) { /* GEN LFO: GIANT Scrolling LFO Wave */
-        int32_t rate = clamp(t->p[P_LRATE], 0, 127);
-        uint32_t wave = (uint32_t)clamp(t->p[P_LWAVE], 0, 5);
+    } else if (ak == 2u) { /* GEN LFO: GIANT Scrolling LFO Wave (instant armed preview!) */
+        uint32_t tk = (uint32_t)(t - trk);
+        int pend = tk < NTRK && stattic_change[tk].armed && (stattic_change[tk].what & ST_CHANGE_SOUND);
+        const int16_t *pp = pend ? stattic_change[tk].value.p : t->p;
+        int32_t rate = clamp(pp[P_LRATE], 0, 127);
+        uint32_t wave = (uint32_t)clamp(pp[P_LWAVE], 0, 5);
+        int32_t d1 = pp[P_LD_FLT], d2 = pp[P_LD_SHP], d3 = pp[P_LD_AMP], d4 = pp[SN_L2_DEPTH];
+        int32_t dep = d1 < 0 ? -d1 : d1;
+        if ((d2 < 0 ? -d2 : d2) > dep) dep = d2 < 0 ? -d2 : d2;
+        if (d3 > dep) dep = d3;
+        if ((d4 < 0 ? -d4 : d4) > dep) dep = d4 < 0 ? -d4 : d4;
+        int32_t amp = clamp(12 + (dep * 30) / 64, 12, 42);
         static const char *const wn[6] = {"SINE", "TRI", "SAW", "SQR", "S&H", "RND"};
         sc_px_text(X + 4, Y + 4, "MOD LFO", acc, 2, 2, 8);
         int32_t my = Y + 72, px = X + 6, py = my, step = 2 + (rate * 5) / 127, scrl = (int32_t)(sc.frame * (uint32_t)(2 + rate / 22));
@@ -640,12 +649,12 @@ static UI_SMALL void sc_vis_gen_full(const track_t *t, uint32_t ak, uint16_t acc
         for (int32_t i = 0; i <= 204; i += 4) {
             int32_t ph = (i * step + scrl) & 255;
             int32_t v = wave == 0u ? sc_sin256(ph) : wave == 1u ? (ph < 128 ? ph * 4 - 256 : 768 - ph * 4) : wave == 2u ? ph * 2 - 256 : wave == 3u ? (ph < 128 ? 220 : -220) : ((int32_t)(st_mix32((uint32_t)((i * step + scrl) >> 5)) & 511u) - 256);
-            int32_t y = my - (v * 38) / 256;
-            if (i > 0) sc_line3(px, py, X + 6 + i, y, acc);
+            int32_t y = my - (v * amp) / 256;
+            if (i > 0) sc_line3(px, py, X + 6 + i, y, turning ? SC_MINT : acc);
             px = X + 6 + i; py = y;
         }
         sc_px_text(X + 4, Y + 122, wn[wave % 6u], SC_AMBER, 2, 2, 5);
-        char rb[12]; str_cpy(rb, "RT:", sizeof rb); fmt_int(rb + 3, rate);
+        char rb[12]; str_cpy(rb, "DP:", sizeof rb); fmt_int(rb + 3, clamp(dep * 100 / 64, 0, 100));
         sc_px_text_r(X + W - 4, Y + 122, rb, T_TEXT, 2, 2, 7);
     } else if (t == &trk[0]) { /* BS K4 = G/LCK: GIANT 16-step Chunky P-Lock Automation Screen! */
         uint32_t now = sc_step_now(t), bar = (now >> 4) & 3u, ph = now & 15u, total = 0;

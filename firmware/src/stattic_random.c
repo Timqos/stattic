@@ -58,18 +58,18 @@ static void snow_design_fx(uint32_t channel,uint32_t *r,int16_t *p)
     p[P_ITYPE]=0;p[P_IMIX]=0;p[P_IA]=32;p[P_IB]=64;p[P_IC]=64;
 }
 
-/* SY: 12 Warp / Model:Cycles melodic FM archetypes (Autechre / Aphex / BoC / epow6oow — zero tropical marimba!) */
+/* SY: 24 rich Cycles / Warp / Vapor / Lo-Fi / 8-Bit / Syndrum / Ambient FM archetypes (ZERO harsh cutting saws!) */
 static const char *const ST_SY_NAMES[12]={"CYCLES PLK","GLASS BELL","DARK FM","SHIMMER","WARM EP","LIQUID DRP",
     "SINE LEAD","MICRO TICK","HAZY LEAD","DEEP ORGAN","RUBBER FM","DREAM SWL"};
 static void snow_design_sy_cycles(uint32_t *r,int16_t *p)
 {
-    static const int8_t trim[12]={0,-2,0,0,-2,0,-2,2,2,-3,0,2};
+    static const int8_t trim[24]={0,-2,0,0,-2,0,-2,2,2,-3,0,2, 0,-2,-2,-1,-1,0,-2,-2,0,0,-3,0};
     static const uint8_t bell_r[]={48,64,80,96};
     static const uint8_t harm_r[]={16,16,32,32,48};
-    uint32_t fam=(uint32_t)ss_range(r,0,11);
+    uint32_t fam=(uint32_t)ss_range(r,0,23);
     p[SN_ALG]=0;p[SN_WAVE1]=0;p[SN_WAVE2]=0;p[SN_WAVE3]=0;p[SN_FB_ROUTE]=0;p[SN_FILTER]=0;p[SN_RESO]=0;
     p[SN_SUB]=0;p[SN_MIX]=0;p[SN_PW]=64;p[SN_KEYTRACK]=127;p[SN_FINE]=0;p[P_VOICE]=V_MONO;
-    p[SN_RATIO3]=(int16_t)(100+fam);
+    p[SN_RATIO3]=(int16_t)(100u+(fam%12u));
     p[SN_TUNE]=(int16_t)(ss_chance(r,15)?12:0);
     p[SN_PAMT]=0;p[SN_PDEC]=ss_range(r,8,20);
     p[SN_NOISE]=0;p[P_E5]=ss_range(r,0,14);
@@ -77,7 +77,8 @@ static void snow_design_sy_cycles(uint32_t *r,int16_t *p)
     p[P_E3]=64;p[P_E4]=ss_range(r,36,78);                            /* expressive velocity -> FM tone */
     p[P_E6]=ss_range(r,78,118);p[P_E7]=ss_range(r,0,14);
     p[SN_MODE]=1;p[P_GLIDE]=0;p[P_DETUNE]=0;p[P_SPRD]=ss_range(r,18,52);
-    p[SN_TMIX]=0;p[SN_BMIX]=0;
+    p[SN_TMIX]=0;p[SN_TDRIVE]=12;p[SN_TTONE]=88;p[SN_TWOW]=6;p[SN_TFLUT]=3;
+    p[SN_BMIX]=0;p[SN_BBITS]=16;p[SN_BRATE]=1;p[SN_BTONE]=127;
     switch(fam){
     case 0:                                                          /* CYCLES PLK: crisp glassy FM pluck */
         p[SN_RATIO]=ss_chance(r,55)?16:32;p[P_E0]=ss_range(r,28,58);p[P_E1]=ss_range(r,66,94);
@@ -132,8 +133,8 @@ static void snow_design_sy_cycles(uint32_t *r,int16_t *p)
         p[P_E2]=ss_range(r,14,40);p[SN_FMDEC]=ss_range(r,52,82);
         p[P_ATK]=ss_range(r,16,38);p[P_DEC]=ss_range(r,80,98);p[P_SUS]=ss_range(r,78,106);p[P_REL]=ss_range(r,54,82);
         p[P_GLIDE]=ss_range(r,4,14);p[P_E6]=ss_range(r,64,92);
-        p[SN_TMIX]=ss_range(r,18,36);p[SN_TDRIVE]=ss_range(r,6,14);p[SN_TTONE]=ss_range(r,72,96);
-        p[SN_TWOW]=ss_range(r,8,18);p[SN_TFLUT]=ss_range(r,3,7);
+        p[SN_TMIX]=ss_range(r,26,56);p[SN_TDRIVE]=ss_range(r,10,22);p[SN_TTONE]=ss_range(r,70,94);
+        p[SN_TWOW]=ss_range(r,10,24);p[SN_TFLUT]=ss_range(r,4,10);
         break;
     case 9:                                                          /* WARM ORGAN: mellow harmonic FM organ */
         p[SN_WAVE1]=5;p[SN_RATIO]=ss_chance(r,60)?16:32;p[P_E0]=ss_range(r,6,22);p[P_E1]=ss_range(r,50,74);
@@ -147,27 +148,101 @@ static void snow_design_sy_cycles(uint32_t *r,int16_t *p)
         p[P_ATK]=ss_range(r,0,2);p[P_DEC]=ss_range(r,50,74);p[P_SUS]=ss_range(r,18,46);p[P_REL]=ss_range(r,34,58);
         p[P_E6]=ss_range(r,78,112);p[P_E7]=ss_range(r,4,16);
         break;
-    default:                                                         /* DREAM SWL: shimmering slow-attack lead */
+    case 11:                                                         /* DREAM SWL: shimmering slow-attack lead */
         p[SN_RATIO]=ss_chance(r,50)?32:48;p[P_E0]=ss_range(r,14,32);p[P_E1]=ss_range(r,48,76);
         p[P_E2]=ss_range(r,20,56);p[SN_FMDEC]=ss_range(r,64,92);
         p[P_ATK]=ss_range(r,44,78);p[P_DEC]=ss_range(r,86,104);p[P_SUS]=ss_range(r,76,106);p[P_REL]=ss_range(r,68,94);
         p[P_E6]=ss_range(r,70,100);
         break;
+    /* ---- 12..23: 12 NEW Hissy / Lo-Fi / 8-Bit FM / Syndrum / Cycles / Long Drone SY worlds ---- */
+    case 12:                                                         /* HISSY VAPOR FM: airy breathy hiss + glassy FM tail */
+        p[SN_RATIO]=ss_chance(r,55)?32:48;p[P_E0]=ss_range(r,14,34);p[P_E1]=ss_range(r,48,72);
+        p[SN_NOISE]=ss_range(r,28,54);p[P_E5]=ss_range(r,26,56);p[SN_PDEC]=ss_range(r,46,84);
+        p[P_ATK]=ss_range(r,8,30);p[P_DEC]=ss_range(r,82,106);p[P_SUS]=ss_range(r,56,92);p[P_REL]=ss_range(r,64,96);
+        p[P_E6]=ss_range(r,66,94);
+        break;
+    case 13:                                                         /* LO-FI CASSETTE WARBLE: warm BoC saturated tape lead */
+        p[SN_WAVE1]=ss_chance(r,50)?1:0;p[SN_RATIO]=ss_chance(r,60)?16:32;p[P_E0]=ss_range(r,16,38);
+        p[P_ATK]=ss_range(r,6,24);p[P_DEC]=ss_range(r,78,100);p[P_SUS]=ss_range(r,68,100);p[P_REL]=ss_range(r,52,82);
+        p[P_E6]=ss_range(r,58,84);p[P_GLIDE]=ss_range(r,4,16);
+        p[SN_TMIX]=ss_range(r,52,86);p[SN_TDRIVE]=ss_range(r,16,34);p[SN_TTONE]=ss_range(r,60,86);
+        p[SN_TWOW]=ss_range(r,16,36);p[SN_TFLUT]=ss_range(r,6,16);
+        break;
+    case 14:                                                         /* LO-FI 12-BIT CRUSH BELL: creamy SP-1200/Akai chime */
+        p[SN_RATIO]=bell_r[ss_rand(r)%NELEM(bell_r)];p[P_E0]=ss_range(r,20,44);p[P_E2]=ss_range(r,74,116);
+        p[SN_FMDEC]=ss_range(r,42,74);p[P_ATK]=0;p[P_DEC]=ss_range(r,62,88);p[P_SUS]=ss_range(r,12,38);
+        p[P_REL]=ss_range(r,48,78);p[P_E6]=ss_range(r,66,92);
+        p[SN_BMIX]=ss_range(r,34,64);p[SN_BBITS]=ss_range(r,8,11);p[SN_BRATE]=ss_range(r,2,5);p[SN_BTONE]=ss_range(r,54,82);
+        break;
+    case 15:                                                         /* 8-BIT NES TRI/PULSE: warm filtered chiptune lead */
+        p[SN_WAVE1]=ss_chance(r,55)?1:4;p[SN_PW]=ss_range(r,24,52);p[SN_RATIO]=16;p[P_E0]=ss_range(r,6,22);
+        p[P_E2]=ss_range(r,48,92);p[SN_FMDEC]=ss_range(r,24,48);p[P_E6]=ss_range(r,62,90);
+        p[P_ATK]=0;p[P_DEC]=ss_range(r,54,82);p[P_SUS]=ss_range(r,32,72);p[P_REL]=ss_range(r,30,56);
+        break;
+    case 16:                                                         /* 8-BIT SEGA FM KEY: punchy Mega Drive / PC-98 FM chime */
+        p[SN_WAVE1]=0;p[SN_RATIO]=ss_chance(r,50)?32:ss_chance(r,55)?48:64;p[P_E0]=ss_range(r,34,62);
+        p[P_E1]=ss_range(r,74,106);p[P_E2]=ss_range(r,88,124);p[SN_FMDEC]=ss_range(r,28,54);
+        p[P_ATK]=0;p[P_DEC]=ss_range(r,52,78);p[P_SUS]=ss_range(r,10,36);p[P_REL]=ss_range(r,34,60);
+        p[P_E6]=ss_range(r,72,102);
+        break;
+    case 17:                                                         /* SYNDRUM MELODIC ZAP: iconic Simmons pitch-swept synth-perc */
+        p[SN_WAVE1]=0;p[SN_RATIO]=ss_chance(r,60)?16:32;p[P_E0]=ss_range(r,14,36);p[P_E1]=ss_range(r,56,82);
+        p[SN_PAMT]=(int16_t)(ss_chance(r,65)?ss_range(r,12,26):-ss_range(r,10,20));p[SN_PDEC]=ss_range(r,14,32);
+        p[P_ATK]=0;p[P_DEC]=ss_range(r,56,86);p[P_SUS]=ss_range(r,0,22);p[P_REL]=ss_range(r,44,76);
+        p[P_E6]=ss_range(r,74,106);
+        break;
+    case 18:                                                         /* CYCLES METALLIC CHIME: Model:Cycles METAL/TONE sparkle */
+        p[SN_RATIO]=ss_chance(r,50)?80:96;p[P_E0]=ss_range(r,26,52);p[P_E1]=ss_range(r,78,108);
+        p[P_E2]=ss_range(r,86,124);p[SN_FMDEC]=ss_range(r,44,76);p[P_E5]=ss_range(r,14,36);
+        p[P_ATK]=0;p[P_DEC]=ss_range(r,68,94);p[P_SUS]=ss_range(r,10,36);p[P_REL]=ss_range(r,58,88);
+        p[P_E6]=ss_range(r,76,108);
+        break;
+    case 19:                                                         /* LONG CONTINUUM DRONE: slow evolving meditative swell */
+        p[SN_WAVE1]=ss_chance(r,60)?0:1;p[SN_RATIO]=ss_chance(r,55)?16:32;p[P_E0]=ss_range(r,12,32);
+        p[P_E1]=ss_range(r,42,74);p[P_E2]=ss_range(r,12,42);p[SN_FMDEC]=ss_range(r,74,104);
+        p[P_ATK]=ss_range(r,52,88);p[P_DEC]=ss_range(r,96,116);p[P_SUS]=ss_range(r,90,118);p[P_REL]=ss_range(r,82,114);
+        p[P_GLIDE]=ss_range(r,10,28);p[P_E6]=ss_range(r,60,88);
+        break;
+    case 20:                                                         /* BREATHY GLASS WIND: pure sine + silky air breath */
+        p[SN_WAVE1]=0;p[SN_RATIO]=32;p[P_E0]=ss_range(r,4,18);p[P_E1]=ss_range(r,36,60);
+        p[SN_NOISE]=ss_range(r,20,42);p[P_E5]=ss_range(r,28,58);p[SN_PDEC]=ss_range(r,36,72);
+        p[P_ATK]=ss_range(r,14,42);p[P_DEC]=ss_range(r,84,104);p[P_SUS]=ss_range(r,72,102);p[P_REL]=ss_range(r,62,92);
+        p[P_E6]=ss_range(r,68,94);
+        break;
+    case 21:                                                         /* LIQUID BUBBLE DROP: bouncy upward/downward FM droplet */
+        p[SN_RATIO]=ss_chance(r,55)?16:48;p[P_E0]=ss_range(r,12,30);p[P_E2]=ss_range(r,78,120);
+        p[SN_FMDEC]=ss_range(r,20,42);p[SN_PAMT]=(int16_t)(ss_chance(r,50)?ss_range(r,8,18):-ss_range(r,8,16));
+        p[SN_PDEC]=ss_range(r,10,24);p[P_ATK]=0;p[P_DEC]=ss_range(r,46,74);p[P_SUS]=0;p[P_REL]=ss_range(r,44,74);
+        p[P_E6]=ss_range(r,78,108);
+        break;
+    case 22:                                                         /* TAPE HARMONIUM DRONE: vintage organ + warm tape drift */
+        p[SN_WAVE1]=5;p[SN_RATIO]=ss_chance(r,60)?16:32;p[P_E0]=ss_range(r,8,24);p[P_E1]=ss_range(r,46,72);
+        p[P_ATK]=ss_range(r,22,52);p[P_DEC]=ss_range(r,88,108);p[P_SUS]=ss_range(r,88,116);p[P_REL]=ss_range(r,68,98);
+        p[P_E6]=ss_range(r,56,82);
+        p[SN_TMIX]=ss_range(r,42,76);p[SN_TDRIVE]=ss_range(r,12,26);p[SN_TTONE]=ss_range(r,62,86);
+        p[SN_TWOW]=ss_range(r,12,28);p[SN_TFLUT]=ss_range(r,4,12);
+        break;
+    default:                                                         /* GLITCH MICRO-FM: crisp chirpy retro 8-bit FM blip */
+        p[SN_WAVE1]=ss_chance(r,55)?1:0;p[SN_RATIO]=ss_chance(r,50)?48:64;p[P_E0]=ss_range(r,28,54);
+        p[P_E1]=ss_range(r,72,104);p[P_E2]=ss_range(r,96,127);p[SN_FMDEC]=ss_range(r,14,32);
+        p[P_ATK]=0;p[P_DEC]=ss_range(r,30,54);p[P_SUS]=0;p[P_REL]=ss_range(r,24,48);p[P_E6]=ss_range(r,72,102);
+        p[SN_BMIX]=ss_range(r,24,52);p[SN_BBITS]=ss_range(r,8,11);p[SN_BRATE]=ss_range(r,2,4);p[SN_BTONE]=ss_range(r,60,86);
+        break;
     }
     p[P_ED_FX]=trim[fam];
 }
 
-/* CH: 12 Model:Cycles CHORD archetypes — warm EP, glassy stabs, bouncy plucks, shimmering pads */
+/* CH: 18 rich Cycles / Vapor / Lo-Fi / 8-Bit / Ambient CHORD archetypes */
 static const char *const ST_CH_NAMES[12]={"CYCLES EP","GLASS CHRD","WARM PAD","SUNDAE PLK","WURLI KEYS","MUSIC BOX",
     "HOLLOW DUB","SOFT ORGAN","SHIMMER","VELVET SIN","BELL PAD","TAPE KEYS"};
 static int snow_design_ch_cycles(uint32_t *r,int16_t *p)
 {
-    static const int8_t space[12]={1,2,0,2,1,4,2,1,0,1,0,7};
-    static const int8_t trim[12]={0,0,-2,2,0,0,0,-2,-2,0,-2,0};
-    uint32_t fam=(uint32_t)ss_range(r,0,11);
+    static const int8_t space[18]={1,2,0,2,1,4,2,1,0,1,0,7, 0,7,2,0,7,4};
+    static const int8_t trim[18]={0,0,-2,2,0,0,0,-2,-2,0,-2,0, -2,-2,-1,-3,-2,-1};
+    uint32_t fam=(uint32_t)ss_range(r,0,17);
     p[SN_ALG]=0;p[SN_PAMT]=0;p[SN_WAVE2]=0;p[SN_WAVE3]=0;p[SN_SUB]=0;p[SN_MIX]=0;p[SN_FB_ROUTE]=0;
     p[SN_FILTER]=0;p[SN_RESO]=0;p[SN_PW]=64;p[SN_KEYTRACK]=127;p[SN_MODE]=1;p[P_VOICE]=V_POLY;
-    p[SN_FINE]=(int16_t)ss_range(r,-2,2);p[SN_RATIO3]=(int16_t)(100+fam);
+    p[SN_FINE]=(int16_t)ss_range(r,-2,2);p[SN_RATIO3]=(int16_t)(100u+(fam%12u));
     p[SN_TUNE]=0;p[P_GLIDE]=0;p[SN_NOISE]=0;p[P_E5]=ss_range(r,0,10);p[SN_PDEC]=ss_range(r,24,48);
     p[P_E1]=ss_range(r,54,78);p[P_E3]=64;p[P_E4]=ss_range(r,28,64);p[P_E7]=ss_range(r,0,10);
     p[P_DETUNE]=ss_range(r,2,9);p[P_SPRD]=ss_range(r,42,96);
@@ -231,12 +306,44 @@ static int snow_design_ch_cycles(uint32_t *r,int16_t *p)
         p[P_E2]=ss_range(r,84,118);p[SN_FMDEC]=ss_range(r,44,70);
         p[P_ATK]=ss_range(r,12,34);p[P_DEC]=ss_range(r,88,104);p[P_SUS]=ss_range(r,74,104);p[P_E6]=ss_range(r,74,104);
         break;
-    default:                                                         /* TAPE KEYS: gentle warm tape shimmer, no crush */
+    case 11:                                                         /* TAPE KEYS: gentle warm tape shimmer */
         p[SN_WAVE1]=ss_chance(r,65)?0:1;p[SN_RATIO]=ss_chance(r,60)?16:32;
         p[P_E0]=ss_range(r,16,34);p[P_E1]=ss_range(r,50,72);p[P_E2]=ss_range(r,44,82);p[SN_FMDEC]=ss_range(r,56,82);
         p[P_ATK]=ss_range(r,4,20);p[P_DEC]=ss_range(r,80,98);p[P_SUS]=ss_range(r,66,94);p[P_E6]=ss_range(r,58,86);
-        p[SN_TMIX]=ss_range(r,16,34);p[SN_TDRIVE]=ss_range(r,6,16);p[SN_TTONE]=ss_range(r,72,96);
-        p[SN_TWOW]=ss_range(r,6,14);p[SN_TFLUT]=ss_range(r,2,6);
+        p[SN_TMIX]=ss_range(r,26,56);p[SN_TDRIVE]=ss_range(r,10,24);p[SN_TTONE]=ss_range(r,66,92);
+        p[SN_TWOW]=ss_range(r,8,22);p[SN_TFLUT]=ss_range(r,4,10);
+        break;
+    /* ---- 12..17: 6 NEW Vapor / Lo-Fi / 8-Bit / Long Continuum CH worlds ---- */
+    case 12:                                                         /* VAPOR HISS PAD: airy breathy atmospheric pad */
+        p[SN_WAVE1]=0;p[SN_RATIO]=ss_chance(r,55)?16:32;p[P_E0]=ss_range(r,10,26);p[P_E1]=ss_range(r,38,64);
+        p[SN_NOISE]=ss_range(r,22,46);p[P_E5]=ss_range(r,24,52);p[SN_PDEC]=ss_range(r,44,82);
+        p[P_ATK]=ss_range(r,38,76);p[P_DEC]=ss_range(r,92,112);p[P_SUS]=ss_range(r,84,112);p[P_E6]=ss_range(r,60,88);
+        break;
+    case 13:                                                         /* LO-FI SP-1200 EP: warm dusty 12-bit vintage chords */
+        p[SN_WAVE1]=0;p[SN_RATIO]=ss_chance(r,60)?16:32;p[P_E0]=ss_range(r,22,44);p[P_E2]=ss_range(r,64,104);
+        p[SN_FMDEC]=ss_range(r,52,78);p[P_ATK]=ss_range(r,0,6);p[P_DEC]=ss_range(r,72,94);p[P_SUS]=ss_range(r,44,78);
+        p[P_E6]=ss_range(r,58,84);
+        p[SN_BMIX]=ss_range(r,28,58);p[SN_BBITS]=ss_range(r,8,11);p[SN_BRATE]=ss_range(r,2,5);p[SN_BTONE]=ss_range(r,52,78);
+        break;
+    case 14:                                                         /* 8-BIT CHIP CHORDS: smooth filtered retro tri/pulse */
+        p[SN_WAVE1]=ss_chance(r,60)?1:4;p[SN_PW]=ss_range(r,26,52);p[SN_RATIO]=16;p[P_E0]=ss_range(r,6,20);
+        p[P_ATK]=ss_range(r,0,6);p[P_DEC]=ss_range(r,64,88);p[P_SUS]=ss_range(r,46,84);p[P_E6]=ss_range(r,56,82);
+        break;
+    case 15:                                                         /* CONTINUUM CATHEDRAL: ultra-long meditative swell */
+        p[SN_WAVE1]=ss_chance(r,65)?0:5;p[SN_RATIO]=ss_chance(r,55)?32:48;p[P_E0]=ss_range(r,12,28);
+        p[P_DETUNE]=ss_range(r,6,14);p[P_ATK]=ss_range(r,62,96);p[P_DEC]=ss_range(r,98,116);
+        p[P_SUS]=ss_range(r,92,118);p[P_E6]=ss_range(r,58,86);
+        break;
+    case 16:                                                         /* CASSETTE DRIFT: deep warm Boards of Canada tape pad */
+        p[SN_WAVE1]=ss_chance(r,55)?1:0;p[SN_RATIO]=16;p[P_E0]=ss_range(r,10,26);p[P_E1]=ss_range(r,42,66);
+        p[P_ATK]=ss_range(r,28,64);p[P_DEC]=ss_range(r,88,108);p[P_SUS]=ss_range(r,82,110);p[P_E6]=ss_range(r,54,80);
+        p[SN_TMIX]=ss_range(r,48,84);p[SN_TDRIVE]=ss_range(r,14,30);p[SN_TTONE]=ss_range(r,58,84);
+        p[SN_TWOW]=ss_range(r,14,32);p[SN_TFLUT]=ss_range(r,6,14);
+        break;
+    default:                                                         /* CYCLES SHIMMER BELL: crisp sparkling metallic bell chords */
+        p[SN_WAVE1]=0;p[SN_RATIO]=ss_chance(r,50)?64:80;p[P_E0]=ss_range(r,20,42);p[P_E1]=ss_range(r,68,94);
+        p[P_E2]=ss_range(r,88,124);p[SN_FMDEC]=ss_range(r,44,74);p[P_ATK]=ss_range(r,0,8);
+        p[P_DEC]=ss_range(r,76,98);p[P_SUS]=ss_range(r,22,52);p[P_E6]=ss_range(r,82,112);
         break;
     }
     p[P_ED_FX]=trim[fam];
@@ -472,28 +579,76 @@ static void snow_design_sound_from(const track_t *t,uint32_t channel,uint32_t se
     }
 }
 
-/* Musical, scale-safe LFO modulation (K3) — Cycles-core evolving timbre & filter motion */
+/* Bold, expressive, immediately audible LFO modulation scenes (K3) — 8 distinct Cycles/IDM scenes!
+ * Always keeps melodies in scale (P_LD_PIT = 0), drives real movement across filter, FM tone, amp, pan, delay! */
 static void snow_design_lfo(uint32_t channel,uint32_t *r,int16_t *p)
 {
-    p[P_LRATE]=ss_range(r,14,76);p[P_LWAVE]=ss_range(r,0,4);p[P_LPHASE]=ss_range(r,0,127);
-    p[P_LFADE]=ss_range(r,0,56);p[P_LSYNC]=ss_chance(r,70)?ss_range(r,1,8):0;
-    p[P_LTRIG]=ss_range(r,0,1);p[P_LPOL]=ss_range(r,0,1);p[P_ESYNC]=0;
-    p[P_LD_PIT]=0;                                                   /* never detune melodies off-scale */
-    p[P_LD_FLT]=ss_range(r,-16,16);p[P_LD_SHP]=ss_range(r,-14,14);p[P_LD_AMP]=ss_range(r,0,10);
-    p[P_ED_PIT]=0;p[P_ED_FLT]=ss_range(r,-6,12);p[P_ED_SHP]=ss_range(r,-4,6);
-    static const uint8_t bs_dest[]={1,4,7},keys_dest[]={1,2,4,7};    /* TONE, SHAPE(in-tune!), DECAY, CUTOFF */
-    p[SN_L2_RATE]=ss_range(r,12,74);p[SN_L2_WAVE]=ss_range(r,0,4);
-    p[SN_L2_PHASE]=ss_range(r,0,127);p[SN_L2_FADE]=ss_range(r,0,56);
-    p[SN_L2_SYNC]=ss_chance(r,70)?ss_range(r,1,8):0;p[SN_L2_TRIG]=ss_range(r,0,1);
-    p[SN_L2_DEST]=channel>=5u?keys_dest[ss_rand(r)%NELEM(keys_dest)]:bs_dest[ss_rand(r)%NELEM(bs_dest)];
-    p[SN_L2_DEPTH]=ss_range(r,4,16)*(ss_chance(r,50)?1:-1);
-    static const uint8_t dest[]={MD_CUT,MD_SHP,MD_PAN,MD_E1,MD_E1+1,MD_E1+6};
-    uint32_t active=(uint32_t)ss_range(r,1,3);
-    for(uint32_t i=0;i<4;i++){
-        p[P_M1SRC+i*3u]=ss_chance(r,65)?MS_LFO:ss_chance(r,50)?MS_SH:MS_SLEW;
-        p[P_M1DST+i*3u]=dest[ss_rand(r)%NELEM(dest)];
-        if(channel==4u&&p[P_M1DST+i*3u]==MD_E1+1)p[P_M1DST+i*3u]=MD_CUT;   /* BS: never detune SHAPE ratio */
-        p[P_M1AMT+i*3u]=i<active?ss_range(r,3,8)*(ss_chance(r,50)?1:-1):0;
+    uint32_t sc=(uint32_t)ss_range(r,0,7);
+    p[P_LRATE]=ss_range(r,20,86);p[P_LWAVE]=ss_range(r,0,4);p[P_LPHASE]=ss_range(r,0,127);
+    p[P_LFADE]=ss_range(r,0,28);p[P_LSYNC]=ss_chance(r,80)?ss_range(r,2,8):0;
+    p[P_LTRIG]=ss_range(r,0,1);p[P_LPOL]=0;p[P_ESYNC]=0;
+    p[P_LD_PIT]=0;p[P_LD_FLT]=0;p[P_LD_SHP]=0;p[P_LD_AMP]=0;
+    p[P_ED_PIT]=0;p[P_ED_FLT]=ss_range(r,-10,22);p[P_ED_SHP]=ss_range(r,-8,14);
+    p[SN_L2_RATE]=ss_range(r,18,82);p[SN_L2_WAVE]=ss_range(r,0,4);
+    p[SN_L2_PHASE]=ss_range(r,0,127);p[SN_L2_FADE]=ss_range(r,0,28);
+    p[SN_L2_SYNC]=ss_chance(r,80)?ss_range(r,2,8):0;p[SN_L2_TRIG]=ss_range(r,0,1);
+    p[SN_L2_DEST]=1;p[SN_L2_DEPTH]=0;
+    for(uint32_t i=0;i<4u;i++){p[P_M1SRC+i*3u]=MS_LFO;p[P_M1DST+i*3u]=MD_CUT;p[P_M1AMT+i*3u]=0;}
+
+    int32_t sgn=ss_chance(r,50)?1:-1;
+    switch(sc){
+    case 0:                                                          /* FILTER WOBBLE: strong rhythmic cutoff sweep */
+        p[P_LWAVE]=ss_chance(r,60)?0:1;p[P_LSYNC]=ss_range(r,3,7);
+        p[P_LD_FLT]=(int16_t)(sgn*ss_range(r,38,58));p[P_LD_SHP]=(int16_t)(-sgn*ss_range(r,18,34));
+        p[SN_L2_DEST]=7;p[SN_L2_DEPTH]=(int16_t)(sgn*ss_range(r,30,52));
+        p[P_M1DST]=MD_CUT;p[P_M1AMT]=(int16_t)(sgn*ss_range(r,24,44));
+        break;
+    case 1:                                                          /* FM TONE SWEEP: dramatic FM index morph */
+        p[P_LWAVE]=ss_chance(r,50)?0:2;p[P_LSYNC]=ss_range(r,2,6);
+        p[P_LD_SHP]=(int16_t)(sgn*ss_range(r,40,60));p[P_LD_FLT]=(int16_t)(sgn*ss_range(r,18,36));
+        p[SN_L2_DEST]=1;p[SN_L2_DEPTH]=(int16_t)(sgn*ss_range(r,34,54));
+        p[P_M1DST]=MD_E1;p[P_M1AMT]=(int16_t)(sgn*ss_range(r,28,48));
+        break;
+    case 2:                                                          /* TREMOLO / PULSE GATE: hypnotic rhythmic chop */
+        p[P_LWAVE]=ss_chance(r,50)?3:ss_chance(r,50)?2:0;p[P_LSYNC]=ss_range(r,5,8);
+        p[P_LD_AMP]=ss_range(r,36,58);p[P_LD_FLT]=(int16_t)(sgn*ss_range(r,20,38));
+        p[SN_L2_DEST]=10;p[SN_L2_DEPTH]=ss_range(r,32,52);
+        p[P_M1DST]=MD_PAN;p[P_M1AMT]=(int16_t)(sgn*ss_range(r,22,42));
+        break;
+    case 3:                                                          /* STEREO AUTO-PAN + SHIMMER */
+        p[P_LWAVE]=ss_chance(r,65)?0:1;p[P_LSYNC]=ss_range(r,3,7);
+        p[P_LD_SHP]=(int16_t)(sgn*ss_range(r,28,46));p[P_LD_FLT]=(int16_t)(-sgn*ss_range(r,26,44));
+        p[SN_L2_DEST]=channel==4u?7:2;p[SN_L2_DEPTH]=(int16_t)(sgn*ss_range(r,28,48));
+        p[P_M1DST]=MD_PAN;p[P_M1AMT]=(int16_t)(sgn*ss_range(r,42,60));
+        p[P_M2DST]=MD_CUT;p[P_M2AMT]=(int16_t)(-sgn*ss_range(r,20,38));
+        break;
+    case 4:                                                          /* S&H STEPPED GLITCH: Autechre/Cycles stepped mod */
+        p[P_LWAVE]=4;p[P_LSYNC]=ss_range(r,5,8);
+        p[P_LD_FLT]=(int16_t)(sgn*ss_range(r,38,58));p[P_LD_SHP]=(int16_t)(-sgn*ss_range(r,34,54));
+        p[SN_L2_WAVE]=4;p[SN_L2_DEST]=1;p[SN_L2_DEPTH]=(int16_t)(sgn*ss_range(r,32,52));
+        p[P_M1SRC]=MS_SH;p[P_M1DST]=MD_PAN;p[P_M1AMT]=(int16_t)(sgn*ss_range(r,36,56));
+        p[P_M2SRC]=MS_SH;p[P_M2DST]=MD_E1;p[P_M2AMT]=(int16_t)(-sgn*ss_range(r,26,46));
+        break;
+    case 5:                                                          /* SLOW CONTINUUM DRIFT: deep multi-bar bloom */
+        p[P_LWAVE]=0;p[P_LSYNC]=ss_range(r,1,3);p[P_LFADE]=ss_range(r,12,36);
+        p[P_LD_FLT]=(int16_t)(sgn*ss_range(r,36,54));p[P_LD_SHP]=(int16_t)(-sgn*ss_range(r,36,54));
+        p[SN_L2_SYNC]=ss_range(r,1,4);p[SN_L2_DEST]=4;p[SN_L2_DEPTH]=(int16_t)(sgn*ss_range(r,30,50));
+        p[P_M1SRC]=MS_SLEW;p[P_M1DST]=MD_PAN;p[P_M1AMT]=(int16_t)(sgn*ss_range(r,28,48));
+        break;
+    case 6:                                                          /* DUB FX THROW LFO: rhythmic delay/reverb swells */
+        p[P_LWAVE]=ss_chance(r,55)?1:2;p[P_LSYNC]=ss_range(r,3,6);
+        p[P_LD_FLT]=(int16_t)(sgn*ss_range(r,32,52));p[P_LD_AMP]=ss_range(r,18,34);
+        p[SN_L2_DEST]=7;p[SN_L2_DEPTH]=(int16_t)(-sgn*ss_range(r,28,48));
+        p[P_M1DST]=channel==4u?MD_REV:MD_DLY;p[P_M1AMT]=ss_range(r,34,56);
+        p[P_M2DST]=MD_E1;p[P_M2AMT]=(int16_t)(sgn*ss_range(r,26,44));
+        break;
+    default:                                                         /* LIQUID CHOP & WARBLE: fast expressive motion */
+        p[P_LWAVE]=ss_chance(r,50)?1:2;p[P_LSYNC]=ss_range(r,6,9);
+        p[P_LD_FLT]=(int16_t)(sgn*ss_range(r,34,54));p[P_LD_AMP]=ss_range(r,28,48);
+        p[P_LD_SHP]=(int16_t)(-sgn*ss_range(r,28,46));
+        p[SN_L2_DEST]=channel==4u?1:2;p[SN_L2_DEPTH]=(int16_t)(sgn*ss_range(r,30,50));
+        p[P_M1DST]=MD_CUT;p[P_M1AMT]=(int16_t)(sgn*ss_range(r,26,44));
+        break;
     }
 }
 
