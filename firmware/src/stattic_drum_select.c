@@ -253,8 +253,8 @@ static const st_kind_t *st_kind(uint32_t role,const st_gene_t *g)
     default: return &ST_KIND[34u+((idx+st_gf(g,GF_VAR))%22u)];
     }
 }
-typedef struct { int8_t loud; } st_role_t;        /* dBFS of its loudest 10 ms (a hit at 110) */
-static const st_role_t ST_ROLE[4]={{-2},{-6},{-12},{-7}};
+typedef struct { int8_t loud; } st_role_t;        /* perceptual K-weighted target dBFS (a hit at 110) */
+static const st_role_t ST_ROLE[4]={{-2},{-4},{-9},{-5}};
 static int32_t st_lerp(int32_t lo,int32_t hi,uint32_t v,uint32_t top){return lo+(hi-lo)*(int32_t)v/(int32_t)top;}
 static int32_t st_ms(int32_t idx)                 /* (DECAY_K index -> ms to -60 dB, about 5 x e^(idx/19)) */
 {
@@ -378,17 +378,33 @@ static void stattic_mt_make(mtv_t *s,uint32_t lane,const st_gene_t *g,uint32_t v
     s->gain=(int32_t)vel*258;
     s->lg=db_q10((uint32_t)clamp(128+((int32_t)st_gf(g,GF_LVL)-64)*2,0,255));
 }
-/* the loudest 10 ms of lane's sound g (its first 150 ms), in half dB from full scale (its LVL as 0 dB) */
+/* Perceptual K-weighted loudness of lane's sound g (first ~320 ms), in half dB from full scale (LVL as 0 dB).
+ * Weights 2.5-10 kHz hiss/sizzle like human hearing (+5 dB shelf) and includes integrated tail energy so long
+ * hissy snares, brushes, open vapor hats and steam whooshes sit smoothly in the mix instead of jumping out. */
 static int32_t stattic_mt_loud(uint32_t lane,st_gene_t g)
 {
-    mtv_t st_meas_v;int32_t buf[CTL];uint64_t win[14]={0},best=0,sum=0;   /* (main loop: on the stack) */
+    mtv_t st_meas_v;int32_t buf[CTL],lp=0,pk=0;uint64_t win[14]={0},best=0,sum=0,tot=0;
+    uint32_t cat=ST_LANE_CATEGORY[lane&15u]&3u;
     st_gf_put(&g,GF_LVL,64u);
     stattic_mt_make(&st_meas_v,lane,&g,110,0,0,0,0);
-    for(uint32_t b=0;b<206u;b++){
+    for(uint32_t b=0;b<420u;b++){
         uint64_t e=0;int alive=mt_render(&st_meas_v,buf,CTL);
-        for(uint32_t i=0;i<CTL;i++)e+=(uint64_t)((int64_t)buf[i]*buf[i]);
+        for(uint32_t i=0;i<CTL;i++){
+            int32_t x=buf[i],a=x<0?-x:x;
+            if(a>pk)pk=a;
+            lp+=(x-lp)>>2;
+            int32_t kw=cat==0u?x:x+(x-lp);        /* kicks keep pure sub weight; snare/hat/perc use K-weight */
+            e+=(uint64_t)((int64_t)kw*kw);
+        }
         sum+=e-win[b%14u];win[b%14u]=e;if(sum>best)best=sum;
+        tot+=e;
         if(!alive)break;
+    }
+    if(cat!=0u){                                  /* sustained hiss/tail energy + transient spike guard */
+        uint64_t tail_eq=(tot>>1)+(tot>>2);       /* 0.75x total hit energy (~20 ms equiv window, no div!) */
+        if(tail_eq>best)best=tail_eq;
+        uint64_t pk_eq=(uint64_t)((int64_t)pk*pk)*112u;
+        if(pk_eq>best)best=pk_eq;
     }
     if(best<16u)return -400;
     int32_t l=63;while(!(best>>l))l--;
