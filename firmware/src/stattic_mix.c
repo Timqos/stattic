@@ -37,7 +37,7 @@ static ST_HOT void mix_part_run(track_t *t,uint32_t n,mixacc_t *mx,int32_t *b)
             stattic_drum_tone+=mulq15(x-stattic_drum_tone,512+tone*254);
             b[i]=tone==127?x:stattic_drum_tone;side[i]=0;
             b[i]=mulq15(b[i],amp0+(((amp-amp0)*(int32_t)i)>>CTL_LOG2));
-            if(shape)b[i]=b[i]+mulq15(clamp(b[i]*(32+shape)/32,-32768,32767)-b[i],shape*258);
+            if(shape){int32_t drv=soft_knee(b[i]+((b[i]*shape)>>6),24000);b[i]+=mulq15(drv-b[i],shape*180);}
         }
     }else{
         live=track_render(t,b,n)!=0;
@@ -102,7 +102,7 @@ static ST_HOT void mix_part_run(track_t *t,uint32_t n,mixacc_t *mx,int32_t *b)
     const int32_t *rack_side=drum||k==0u?no_side:snow_fx[k%NPART].side;   /* (DR, BS: no rack of their own) */
     /* (the owner) DR and BS feed the shared effects with their mix (post level, mute, pan) */
     int32_t *snd=drum?stattic_dr_send[stattic_blk&1u]:k==0u?stattic_bs_send:0;
-    int32_t samt=drum?32767:t->p[SN_FX_BYPASS]?0:send_thr(t->p[P_REV]*258,thr_rev);
+    int32_t samt=drum?20000:t->p[SN_FX_BYPASS]?0:send_thr(t->p[P_REV]*258,thr_rev);
     if(snd)for(i=0;i<n;i++)snd[i]=0;
     if(!samt)snd=0;
     /* Fully muted with no performance filter: every product below is exactly

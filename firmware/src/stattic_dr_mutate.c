@@ -141,7 +141,6 @@ static void st_mut_pair(stattic_snapshot_t *x,const track_t *t,uint32_t len,uint
 {
     stattic_pattern_t *p=&x->pattern;
     uint32_t cat=c0+(uint32_t)snow_prob(r,50),other=c0+c0+1u-cat,kind=snow_int(r,0,99);
-    if(song.g[G_BPM]>=120&&snow_prob(r,12)){st_mut_quarters(p,len,cat,st_quarter_steps(x->p[P_SDIV]),r);return;}   /* (quarter notes mixed in) */
     uint8_t hits[NSTEP];uint32_t nh=0;
     for(uint32_t s=0;s<len;s++)if(st_lane_of(p,s,cat)>=0)hits[nh++]=(uint8_t)s;
     if(kind>=82u){                                              /* a parameter lock of the pair's steps */
@@ -214,7 +213,6 @@ static uint32_t stattic_dr_mutate(stattic_snapshot_t *x,const track_t *t,uint32_
         memcpy(before.drum,x->pattern.drum,sizeof before.drum);memcpy(before.lock,x->pattern.lock,sizeof before.lock);
         int16_t sub=x->p[SN_SUB],mix=x->p[SN_MIX];
         stattic_dr_phrase(&x->pattern,len,3u<<c0,(uint32_t)clamp(x->p[SN_G_DENS],0,100),(uint32_t)clamp(x->p[SN_G_COMPLEX],0,100),r);
-        stattic_dr_quarter_mix(&x->pattern,len,3u<<c0,x->p[P_SDIV],r);
         stattic_dr_locks(t,&x->pattern,x->p,3u<<c0,len,r);
         if(knob)stattic_dr_echo(x->p,r);
         st_mut_nbuf=0;

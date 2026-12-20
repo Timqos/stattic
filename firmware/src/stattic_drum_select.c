@@ -55,84 +55,85 @@ typedef struct {
     int16_t eq_lo, eq_hi;                         /* its gain (Q12 of the band added): cut .. boost */
     uint8_t amt_max;                              /* the pitch modulation's most, SWEEP included (semitones) */
 } st_kind_t;
+/* Model:Cycles FM Drum archetypes (Kick, Snare, Metal/Hat, Perc):
+ * Clean, warm, punchy FM synthesis — zero harsh bitcrush, zero LFSR fizz, zero tank/fart kicks.
+ * Kicks anchor to the song's root/5th; snares & tuned FM perc stay cleanly in scale. */
 static const st_kind_t ST_KIND[]={
-    /* 0 KICK, tight techno: a sine from 2-3 octaves above down in ~15 ms to E1-C2, ~250-450 ms; a short click */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},3,
-     28,36,0, 24,40, 0,0, 12,28, 0,0,0,0, 0, 74,88,90, 96,120,5, 0, 14,36,1,40, 0,64,34,0, 64,84,-2400,0, 48},
-    /* 1 KICK, deep / sub (minimal, dub techno): lower, a gentler sweep, a round tail */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},2,
-     26,33,1, 12,26, 0,0, 18,34, 0,0,0,0, 1, 80,92,94, 100,120,4, 0, 12,30,1,34, 0,40,16,0, 66,84,-2400,0, 36},
-    /* 2 KICK, short click (microhouse, microdrumming): higher, a fast big sweep, short */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},4,
-     30,38,0, 30,46, 0,0, 8,22, 0,0,0,0, 0, 60,76,80, 96,118,6, 0, 14,32,1,38, 20,110,30,1, 92,110,0,2000, 52},
-    /* 3 KICK, round boom (deep house, groove breaks): little sweep, a soft start */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
-     29,35,0, 10,20, 0,0, 22,38, 0,0,0,0, 1, 72,86,88, 84,108,3, 0, 16,38,1,40, 0,50,20,0, 64,84,-2400,0, 30},
-    /* 4 SNARE, rim / snap: a short high body, a little bright noise */
-    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_SINE},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},1,
-     62,78,0, 3,14, 3,0, 14,30, 60,90,0,0, 0, 24,42,50, 88,108,7, 0, 24,46,1,54, 50,150,14,0, 90,110,-1400,2000, 24},
-    /* 5 SNARE, soft (deep house): a low body snapping down, a warm band of noise */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},1,
-     48,62,0, 6,18, 0,0, 18,34, 0,0,0,0, 1, 44,62,68, 82,102,6, 1, 48,68,0,74, 120,205,16,0, 84,108,-1400,2000, 30},
-    /* 6 SNARE, clap: bursts of band-passed noise, a short tail */
-    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_BP,MF_BP,MF_HP},{ME_CLAP,ME_CLAP,ME_CLAP,ME_CLAP},1,
-     56,70,0, 2,8, 0,0, 18,30, 0,0,0,0, 0, 22,38,46, 86,102,7, 0, 42,62,0,70, 200,250,10,0, 90,110,-1400,0, 16},
-    /* 7 SNARE, brush / noise: noise with a soft attack, linear or exponential */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_LIN,ME_EXP,ME_LIN,ME_EXP},1,
-     52,66,0, 2,8, 0,0, 18,30, 0,0,0,0, 1, 26,44,50, 88,110,5, 4, 40,62,0,68, 205,245,6,0, 90,110,-1400,0, 16},
-    /* 8 HAT, soft tick: high-passed noise, short, a gentle Q */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_DECAY,MP_SINE},{MF_HP,MF_HP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},1,
-     84,100,0, 4,14, 10,0, 16,30, 70,100,0,0, 0, 12,32,60, 96,112,5, 0, 14,48,1,74, 215,255,0,0, 104,118,-1400,0, 24},
-    /* 9 HAT, shaker: band-passed noise, a soft attack, linear */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_LIN,ME_LIN,ME_EXP,ME_LIN},1,
-     84,100,0, 4,10, 8,0, 16,30, 70,100,0,0, 0, 10,26,56, 92,108,6, 5, 28,52,0,76, 235,255,0,0, 100,116,-1400,0, 16},
-    /* 10 HAT, gentle metal: a sine FM'd at audio rates under the noise */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},1,
-     82,98,0, 4,10, 18,0, 16,30, 72,104,0,0, 0, 16,40,62, 96,114,5, 0, 16,48,1,74, 150,220,0,0, 104,118,-1400,0, 24},
-    /* 11 HAT, bits: a bit formula or the LFSR, high-passed, short (the owner's Fractal Bits) */
-    {MW_SINE,{MP_SINE,MP_RAND,MP_SINE,MP_RAND},{MF_HP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},8,
-     84,100,0, 4,10, 8,8, 16,30, 70,100,40,90, 0, 12,30,56, 96,110,4, 0, 12,40,1,70, 215,255,0,1, 104,118,-1400,0, 16},
-    /* 12 PERC, tom: a sine falling a few semitones, low to mid, a soft hit */
+    /* 0 KICK, Cycles Warm Punch: deep clean sine, crisp 2-octave drop, round tight body */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     29,38,0, 22,38, 0,0, 12,26, 0,0,0,0, 0, 72,86,90, 96,118,4, 0, 10,28,1,34, 0,48,22,0, 66,84,-1800,0, 44},
+    /* 1 KICK, Sub Continuum: deep meditative sine sub, gentle sweep, warm round tail */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_EXP},0,
+     27,35,1, 12,24, 0,0, 18,32, 0,0,0,0, 1, 78,90,94, 100,118,3, 0, 10,24,1,30, 0,30,12,0, 68,84,-2000,0, 32},
+    /* 2 KICK, Micro Click ("sundae."): surgical short IDM kick with delicate tactile click */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     31,40,0, 26,42, 0,0, 8,20, 0,0,0,0, 0, 58,74,78, 100,120,5, 0, 8,24,1,30, 16,78,18,0, 92,110,0,1600, 48},
+    /* 3 KICK, Soft Pillow: gentle round deep house / ambient thump */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     29,36,0, 10,20, 0,0, 20,36, 0,0,0,0, 1, 70,84,88, 86,108,3, 0, 12,30,1,36, 0,36,14,0, 66,84,-1800,0, 28},
+    /* 4 SNARE, Cycles Rim / Sidestick: woody pitched snap, clean high tick */
+    {MW_TRI,{MP_DECAY,MP_DECAY,MP_SINE,MP_DECAY},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     62,78,0, 4,14, 6,0, 14,28, 66,96,0,0, 0, 22,40,48, 90,110,6, 0, 20,42,1,50, 40,130,10,0, 90,110,-1200,1600, 24},
+    /* 5 SNARE, Tight Micro-Snare: snappy FM body + crisp focused noise */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_SINE,MP_DECAY},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},0,
+     50,64,0, 6,16, 10,0, 16,32, 62,94,0,0, 0, 38,58,64, 86,106,5, 1, 42,64,0,70, 110,195,12,0, 86,108,-1200,1600, 28},
+    /* 6 SNARE, Crisp Clap: multi-burst filtered noise, silky short tail */
+    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_BP,MF_BP,MF_HP},{ME_CLAP,ME_CLAP,ME_CLAP,ME_CLAP},0,
+     56,70,0, 2,8, 0,0, 16,28, 0,0,0,0, 0, 20,36,44, 88,106,6, 0, 38,58,0,66, 195,245,8,0, 90,110,-1200,0, 16},
+    /* 7 SNARE, Soft Brush / FM Air: airy soft-attack snare for ambient grooves */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_BP},{ME_LIN,ME_EXP,ME_LIN,ME_EXP},0,
+     54,68,0, 2,8, 12,0, 18,30, 72,102,0,0, 1, 24,42,48, 90,112,4, 3, 36,58,0,64, 195,240,4,0, 90,110,-1200,0, 18},
+    /* 8 HAT, Cycles Micro-Tick: surgical clean short high-passed tick */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_DECAY,MP_SINE},{MF_HP,MF_HP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     84,102,0, 4,12, 14,0, 14,28, 76,108,0,0, 0, 18,34,58, 98,116,4, 0, 20,46,1,70, 200,248,0,0, 104,118,-1200,0, 24},
+    /* 9 HAT, Soft Shaker: silky band-passed noise with gentle attack */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_LIN,ME_LIN,ME_EXP,ME_LIN},0,
+     84,100,0, 4,10, 10,0, 16,30, 72,102,0,0, 0, 18,32,56, 94,110,5, 4, 28,50,0,72, 230,255,0,0, 100,116,-1200,0, 16},
+    /* 10 HAT, Cycles Metal Shimmer: classic Model:Cycles METAL FM clang + airy HP */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     82,98,0, 4,10, 22,0, 16,30, 78,112,0,0, 0, 22,46,66, 98,116,4, 0, 22,50,1,74, 125,205,0,0, 104,118,-1200,1000, 26},
+    /* 11 HAT, Glassy Bell Hat: high FM metallic ping + crisp air */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_SINE},{MF_HP,MF_BP,MF_HP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     86,104,0, 4,10, 18,0, 14,28, 82,114,0,0, 0, 20,42,62, 100,118,5, 0, 20,42,1,68, 150,220,0,0, 104,118,-1200,800, 22},
+    /* 12 PERC, Woody FM Tom: warm round sine falling gently, tuned to scale */
     {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_LP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     40,58,1, 4,12, 0,0, 26,42, 0,0,0,0, 1, 58,78,84, 70,96,4, 0, 16,34,1,44, 0,40,12,0, 60,84,-1400,0, 20},
-    /* 13 PERC, bongo / conga: higher, a quick small drop, short and round */
+     43,60,1, 4,12, 0,0, 24,40, 0,0,0,0, 1, 56,76,82, 72,96,3, 0, 14,32,1,42, 0,32,8,0, 62,84,-1200,0, 20},
+    /* 13 PERC, Bongo / Conga: snappy organic skin hit, short and round */
     {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_LP,MF_BP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     60,78,0, 2,8, 0,0, 14,28, 0,0,0,0, 1, 46,64,70, 80,100,4, 0, 12,28,1,40, 0,40,8,0, 72,96,-1400,1400, 14},
-    /* 14 PERC, wood block / clave: high and short */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_SINE},{MF_BP,MF_HP,MF_BP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
-     74,92,0, 1,6, 2,0, 10,24, 60,90,0,0, 0, 28,44,52, 96,112,5, 0, 10,24,1,36, 0,40,8,0, 96,112,-1400,0, 10},
-    /* 15 PERC, bell / synth percussion: a sine FM'd (a ratio of notes), mid to high, a shorter ring */
-    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
-     64,88,0, 2,10, 12,0, 14,30, 56,100,0,0, 1, 46,68,74, 90,110,5, 0, 12,30,1,40, 0,50,8,0, 84,108,-1400,1400, 16},
-    /* 16 PERC, zap (an effect): a big fast sweep down, or up from under */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
-     52,76,0, -20,40, 0,0, 22,42, 0,0,0,0, 1, 40,60,66, 84,108,6, 0, 12,30,1,40, 0,60,12,0, 80,104,-1400,0, 44},
-    /* 17 PERC, whoosh (an effect): noise swelling in and out, filtered, a breath */
-    {MW_SINE,{MP_RAND,MP_SINE,MP_DECAY,MP_RAND},{MF_BP,MF_BP,MF_HP,MF_LP},{ME_LIN,ME_EXP,ME_LIN,ME_LIN},2,
-     60,84,0, 2,8, 6,12, 18,30, 30,70,40,80, 3, 30,46,54, 84,110,7, 7, 46,64,0,70, 220,255,0,0, 88,108,-1400,0, 12},
-    /* 18 PERC, glitch (an effect): grains of random pitch, bits, a light crush */
-    {MW_TRI,{MP_RAND,MP_RAND,MP_SINE,MP_RAND},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},6,
-     60,86,0, 2,10, 12,14, 14,30, 40,90,60,100, 0, 30,50,58, 88,110,5, 0, 14,34,1,44, 60,190,8,2, 84,108,-1400,0, 16},
-    /* 19 PERC, shaker / noise: band-passed noise, a soft attack, linear */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_LIN,ME_LIN,ME_EXP,ME_CLAP},2,
-     70,90,0, 2,6, 0,0, 14,30, 0,0,0,0, 0, 16,30,40, 90,112,6, 5, 30,52,0,60, 235,255,0,0, 96,112,-1400,0, 10},
-    /* (14:30, the owner: "not one dull kick preset: it keeps its interesting admixtures") the kick's characters with
-     * something mixed in, still swept down fast with a short tail so none rings hollow or buzzes: */
-    /* 20 KICK, driven (techno rumble, hard): the sine pushed into the clipper, a little noise */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},3,
-     27,35,0, 24,40, 0,0, 12,28, 0,0,0,0, 0, 66,82,86, 84,110,6, 0, 14,34,1,40, 0,60,80,0, 64,100,-2400,1400, 48},
-    /* 21 KICK, textured: a body of noise, mostly a bit formula or the LFSR, filtered low, under the sine */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},5,
-     28,36,0, 20,36, 0,0, 14,30, 0,0,0,0, 0, 68,84,88, 70,104,9, 1, 30,58,0,64, 60,150,30,1, 72,100,-2400,1400, 44},
-    /* 22 KICK, triangle: a harder tone, a little shorter */
-    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
-     28,35,0, 24,42, 0,0, 10,24, 0,0,0,0, 0, 62,78,82, 96,118,5, 0, 12,30,1,36, 0,50,30,0, 64,84,-2400,0, 48},
-    /* 23 KICK, lo-fi: bits, crushed a little, a gritty click */
-    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_LIN,ME_EXP},6,
-     29,37,0, 20,40, 0,0, 12,28, 0,0,0,0, 0, 60,78,82, 90,116,6, 0, 14,36,1,44, 20,110,40,2, 88,108,-1400,1400, 48},
-    /* 24 KICK, zap: a saw swept down far and fast, short (a laser in the click) */
-    {MW_SAW,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},2,
-     28,36,0, 30,46, 0,0, 8,20, 0,0,0,0, 0, 56,70,74, 96,118,5, 0, 12,30,1,36, 0,40,20,0, 92,112,-2400,0, 52},
+     60,78,0, 2,9, 0,0, 14,28, 0,0,0,0, 1, 44,62,68, 80,100,4, 0, 10,26,1,38, 0,34,6,0, 74,96,-1200,1200, 14},
+    /* 14 PERC, Clave / Woodblock: crisp resonant wooden FM knock */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_SINE,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     72,90,0, 1,6, 5,0, 10,24, 68,98,0,0, 0, 26,44,52, 96,112,4, 0, 10,22,1,34, 0,30,4,0, 94,112,-1200,0, 12},
+    /* 15 PERC, Cycles FM Bell / Marimba: glassy decaying FM shimmer, musical in key */
+    {MW_SINE,{MP_SINE,MP_SINE,MP_SINE,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     64,88,0, 2,8, 16,0, 16,32, 62,104,0,0, 0, 48,70,78, 92,112,4, 0, 10,26,1,38, 0,36,4,0, 84,108,-1200,1200, 20},
+    /* 16 PERC, Liquid Drop ("continuum."): clean sine sweep up or down */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     56,82,0, -18,32, 0,0, 20,38, 0,0,0,0, 1, 38,58,64, 86,108,5, 0, 10,24,1,36, 0,36,6,0, 80,104,-1200,0, 36},
+    /* 17 PERC, Soft Breath / Swell: airy filtered pulse */
+    {MW_SINE,{MP_DECAY,MP_SINE,MP_DECAY,MP_SINE},{MF_BP,MF_BP,MF_HP,MF_LP},{ME_LIN,ME_EXP,ME_LIN,ME_LIN},0,
+     62,84,0, 2,8, 6,0, 18,30, 56,92,0,0, 2, 28,44,52, 86,110,6, 6, 42,60,0,66, 210,250,0,0, 88,108,-1200,0, 12},
+    /* 18 PERC, Micro FM Blip: crisp short pitched FM tick/chirp */
+    {MW_TRI,{MP_SINE,MP_DECAY,MP_SINE,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_BP},{ME_EXP,ME_LIN,ME_EXP,ME_EXP},0,
+     64,88,0, 4,14, 14,0, 12,26, 68,104,0,0, 0, 22,42,50, 90,112,4, 0, 10,28,1,38, 16,80,6,0, 86,108,-1200,800, 18},
+    /* 19 PERC, Fine Shaker / Air: delicate rhythmic shaker */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_BP,MF_HP,MF_BP},{ME_LIN,ME_LIN,ME_EXP,ME_CLAP},0,
+     72,90,0, 2,6, 0,0, 14,28, 0,0,0,0, 0, 14,28,38, 92,114,5, 4, 26,48,0,58, 230,255,0,0, 96,112,-1200,0, 10},
+    /* 20 KICK, Warm Punchy Drive: subtle rounded harmonic saturation, tight low end */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     28,36,0, 20,36, 0,0, 12,26, 0,0,0,0, 0, 66,80,84, 86,110,5, 0, 10,28,1,34, 0,40,36,0, 64,96,-1800,1000, 44},
+    /* 21 KICK, Woody Triangle: warm hollow triangle kick, snappy and clean */
+    {MW_TRI,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_HP,MF_LP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     29,37,0, 22,38, 0,0, 10,24, 0,0,0,0, 0, 62,78,82, 96,118,4, 0, 10,26,1,32, 0,38,18,0, 64,84,-2000,0, 44},
+    /* 22 KICK, Tight Minimal: fast clean drop, short punchy tail */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_HP,MF_BP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     30,38,0, 24,40, 0,0, 10,22, 0,0,0,0, 0, 60,76,80, 98,118,5, 0, 10,26,1,32, 8,56,24,0, 72,96,-1600,800, 46},
+    /* 23 KICK, FM Knock: brief crisp top transient over deep sine */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_BP,MF_HP,MF_BP,MF_HP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     29,37,0, 26,42, 0,0, 10,24, 0,0,0,0, 0, 64,80,84, 92,116,5, 0, 10,28,1,34, 14,72,26,0, 88,108,-1400,1200, 48},
+    /* 24 KICK, Deep Round: warm low sub with gentle snap */
+    {MW_SINE,{MP_DECAY,MP_DECAY,MP_DECAY,MP_DECAY},{MF_LP,MF_BP,MF_HP,MF_BP},{ME_EXP,ME_EXP,ME_EXP,ME_LIN},0,
+     27,35,1, 14,28, 0,0, 16,30, 0,0,0,0, 1, 74,88,92, 88,112,4, 0, 12,28,1,34, 0,34,16,0, 66,86,-1800,0, 36},
 };
 /* each instrument's kinds, by the genome's GF_WAVE field (a kind twice: twice as often); the percussion's last: one
  * of its effects (zap, whoosh, glitch), by GF_FORM */
@@ -143,7 +144,7 @@ static const st_kind_t *st_kind(uint32_t role,const st_gene_t *g)
     return &ST_KIND[k<254u?k:k==254u?20u+st_gf(g,GF_FORM)%5u:16u+st_gf(g,GF_FORM)%3u];
 }
 typedef struct { int8_t loud; } st_role_t;        /* dBFS of its loudest 10 ms (a hit at 110) */
-static const st_role_t ST_ROLE[4]={{0},{-5},{-14},{-7}};
+static const st_role_t ST_ROLE[4]={{-2},{-6},{-12},{-7}};
 static int32_t st_lerp(int32_t lo,int32_t hi,uint32_t v,uint32_t top){return lo+(hi-lo)*(int32_t)v/(int32_t)top;}
 static int32_t st_ms(int32_t idx)                 /* (DECAY_K index -> ms to -60 dB, about 5 x e^(idx/19)) */
 {
@@ -166,6 +167,21 @@ static int32_t st_snap(int32_t note)
     }
     return note;
 }
+/* Kick anchored cleanly to song tonic (or 5th when in scale) so low end always locks with BS & CH */
+static int32_t st_snap_kick(int32_t target,uint32_t lane,uint32_t v)
+{
+    uint32_t m=scale_mask(TDRUM);int32_t root=TDRUM->p[P_ROOT]%12;
+    int32_t pc=(v>=44u&&((m>>7)&1u))?(root+7)%12:root;
+    int32_t k1=24+pc;
+    if(k1<28)k1+=12;
+    if(k1>40&&k1-12>=26)k1-=12;
+    if((lane&15u)==0u)return k1;
+    int32_t k2=st_snap(k1-3);
+    if(k2>=k1)k2=st_snap(k1-4);
+    while(k2>=k1&&k2>12)k2=st_snap(k2-1);
+    (void)target;
+    return k2;
+}
 static const uint8_t DB_MUL[8]={1,3,5,7,2,9,11,13};
 /* (2026-12-16, the owner: four instruments) each lane plays its instrument's sound moved: semitones, and DECAY_K
  * steps (kick 2 lower; clap higher, shorter; the open hat long, the pedal short; the toms, crash, ride, shaker,
@@ -183,7 +199,8 @@ static void stattic_mt_make(mtv_t *s,uint32_t lane,const st_gene_t *g,uint32_t v
     memset(s,0,sizeof *s);
     s->wave=R->wave;
     v=st_gf(g,GF_NOTE);if(R->note_low)v=v*v/63u;
-    s->base16=st_snap(st_lerp(R->note_lo,R->note_hi,v,63)+semi)*16+tune16;
+    int32_t raw_note=st_lerp(R->note_lo,R->note_hi,v,63)+semi;
+    s->base16=(role==0u?st_snap_kick(raw_note,lane,v):st_snap(raw_note))*16+tune16;
     s->pmode=R->pmode[st_gf(g,GF_PMODE)&3u];
     v=st_gf(g,GF_PAMT);
     amt=s->pmode==MP_DECAY?st_lerp(R->damt_lo,R->damt_hi,v,63):st_lerp(1,s->pmode==MP_SINE?R->samt_hi:R->ramt_hi,v,63);
@@ -195,6 +212,10 @@ static void stattic_mt_make(mtv_t *s,uint32_t lane,const st_gene_t *g,uint32_t v
         s->pe=amt?32767:0;
     }else{
         s->linc=st_rate_inc(s->pmode==MP_SINE?st_lerp(R->srate_lo,R->srate_hi,v,63):st_lerp(R->rrate_lo,R->rrate_hi,v,63));
+        if(s->pmode==MP_SINE){                                        /* Model:Cycles FM hammer decay on metal/perc/snare */
+            s->kpe=ds_k32((uint32_t)clamp(st_lerp(24,52,st_gf(g,GF_VAR)&31u,31),0,127));
+            s->pe=32767;
+        }
     }
     s->binc=pitch_inc((uint32_t)clamp(s->base16,0,2047));
     if(s->pmode==MP_SINE){                        /* (the sine's depth: the increment swung as far as amt semitones) */

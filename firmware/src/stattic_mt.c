@@ -93,9 +93,10 @@ static void mt_control(mtv_t *s)
     } else {
         s->na_to = (int32_t)(((uint32_t)s->na * s->kn) >> 16);
     }
-    if (s->pmode == MP_DECAY && s->pe) {
+    if (s->pe) {
         s->pe = (int32_t)(((uint32_t)s->pe * s->kpe) >> 16);
-        s->inc_to = pitch_inc((uint32_t)clamp(s->base16 + ((s->pe * s->pamt16) >> 15), 0, 2047));
+        if (s->pmode == MP_DECAY)
+            s->inc_to = pitch_inc((uint32_t)clamp(s->base16 + ((s->pe * s->pamt16) >> 15), 0, 2047));
     }
 }
 /* n (<= CTL) samples of voice s into out[]; 0 when it ended */
@@ -106,9 +107,10 @@ static int mt_render(mtv_t *s, int32_t *out, uint32_t n)
     for (uint32_t i = 0; i < n; i++) {
         int32_t oa = o0 + ((ro * (int32_t)i) >> CTL_LOG2), na = n0 + ((rn * (int32_t)i) >> CTL_LOG2), x, tone = 0, nz = 0;
         uint32_t step = (uint32_t)inc;
-        if (s->pmode == MP_SINE) {                    /* (a wobble, or at audio rates FM: the increment swung) */
+        if (s->pmode == MP_SINE) {                    /* Model:Cycles FM drum: decaying FM index transient into shimmer tail */
             s->lph += s->linc;
-            step = s->binc + (uint32_t)(int32_t)(((int64_t)(int32_t)s->binc * sine_i(s->lph) * s->fmd) >> 27);
+            int32_t fmd_now = s->kpe ? (int32_t)(((int64_t)s->fmd * (6144 + ((s->pe * 26623) >> 15))) >> 15) : s->fmd;
+            step = s->binc + (uint32_t)(int32_t)(((int64_t)(int32_t)s->binc * sine_i(s->lph) * fmd_now) >> 27);
         } else if (s->pmode == MP_RAND) {
             s->lph += s->linc;
             if (s->lph < s->linc) {                   /* (a new random pitch at the rate) */

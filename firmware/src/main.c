@@ -184,6 +184,8 @@ UI_SMALL static void felucca_init(void)
     TDRUM->p[P_E0] = DRUM_DEFAULT_KIT;
 #if FELUCCA_STATTIC
     TDRUM->p[P_E1]=127;TDRUM->p[P_E2]=0;TDRUM->p[P_E3]=TDRUM->p[P_E4]=64;
+    trk[0].p[P_LEVEL]=96;trk[1].p[P_LEVEL]=92;trk[2].p[P_LEVEL]=88;TDRUM->p[P_LEVEL]=102;
+    for(uint32_t k=0;k<NPART;k++)trk[k].p[P_QUANT]=1;
     stattic_macro[TRK_DRUM]=0;
 #endif
         /* the 808 kit */

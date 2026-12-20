@@ -1,135 +1,221 @@
-/* SPDX-License-Identifier: GPL-3.0-only */
-/* (2026-12-16, the owner: "look how the rhythms must be built", his DrumBox Morpher's SEQ GEN) DR's beat as that
- * generator builds it, on 32 steps, each drum twice (the main one and its second lane: kick 2, the second snare or
- * the clap, the pedal or open hat, a second percussion sound). One of four styles decides kick and snare:
- *  0  kick euclidean (5-11 hits, turned 0-4), kick 2 now and then (15 % a step); snare on 9 and 25 (beats 3),
- *     its second on 11 12 27 28 30, each by chance;
- *  1  kick euclidean (3-7), kick 2 euclidean (2-6) where the kick is not; snare euclidean (2-7, turned 1-10),
- *     ghosts by chance, now and then a pair;
- *  2  kick on 1 11 17 27, kick 2 on 15 and 31 by chance, now and then on 9 too; snare on 5 13 21 29, 13 and 29
- *     now and then a step early;
- *  3  as 1 with a kick of 4-11 hits.
- * The kick then takes the one four times in ten. Hats: euclidean, 9-28 hits turned 0-16; the second hat little
- * rolls of 2-3. Percussion: two euclidean lines of a prime number of hits (3 5 7 11 13 17), anywhere. Every hit its
- * own velocity (ghost, soft, normal, hard). Its locks and its echo below */
-static uint32_t dp_euclid32(uint32_t pulses,uint32_t off)      /* (as DrumBox: a bucket, then turned right by off) */
+/* SPDX-License-Identifier: GPL-3.0-only
+ * Model:Cycles / epow6oow Generative Drum Groove Engine ("continuum." & "sundae.").
+ * 8 cohesive 4-bar (64-step) groove archetypes on a locked 1/16 grid, with A-A'-A-B fills,
+ * subtle pocket microtiming, expressive Model:Cycles p-locks, and zero hard clipping. */
+
+static uint32_t dp_euclid16(uint32_t pulses,uint32_t off)
 {
     uint32_t m=0,bucket=0;
-    for(uint32_t i=0;i<32u;i++){bucket+=pulses;if(bucket>=32u){bucket-=32u;m|=1u<<i;}}
-    off%=32u;
-    return off?(m<<off|m>>(32u-off)):m;
+    for(uint32_t i=0;i<16u;i++){bucket+=pulses;if(bucket>=16u){bucket-=16u;m|=1u<<i;}}
+    off&=15u;
+    return off?((m<<off)|(m>>(16u-off)))&0xFFFFu:m;
 }
-static uint32_t dp_lv(uint32_t lo,uint32_t span,uint32_t *r)    /* velocity lo .. lo+span (of 100) as a level */
+
+static uint32_t dp_lv(uint32_t lo,uint32_t span,uint32_t *r)
 {
     uint32_t v=lo+snow_int(r,0,span);
     return v>=88u?LV_HARD:v>=62u?LV_NORM:v>=42u?LV_SOFT:LV_GHOST;
 }
-static void dp_set(dstep_t *q,uint32_t s,uint32_t lane,uint32_t lv){if(s<32u)dstep_set(&q[s],lane,lv,0);}
-static void dp_drumbox(dstep_t *q,uint32_t *r)   /* (q: 32 steps) */
+
+static void dp_put(stattic_pattern_t *p,uint32_t s,uint32_t len,uint32_t lane,uint32_t which,uint32_t lv,uint32_t rat)
 {
-    static const uint8_t pl[8]={7,9,10,11,12,13,14,15},primes[6]={3,5,7,11,13,17};
-    memset(q,0,32u*sizeof *q);
-    uint32_t style=snow_int(r,0,3),kick=0,k2=0;
-    uint32_t sn=snow_prob(r,60)?2u:3u,sn2=sn==2u?(snow_prob(r,60)?8u:3u):8u;
-    uint32_t hat=snow_prob(r,80)?4u:6u,hat2=hat==4u?(snow_prob(r,65)?6u:5u):5u;
-    uint32_t p1=pl[snow_int(r,0,7)],p2;do p2=pl[snow_int(r,0,7)];while(p2==p1);
-    if(style==0u){
-        kick=dp_euclid32(snow_int(r,5,11),snow_int(r,0,4));
-        for(uint32_t i=0;i<32u;i++)if(snow_prob(r,15))k2|=1u<<i;
-    }else if(style==2u){
-        kick=1u|1u<<10|1u<<16|1u<<26;
-        if(snow_prob(r,60))k2|=1u<<14;
-        if(snow_prob(r,60))k2|=1u<<30;
-        if(snow_prob(r,40))kick|=1u<<8;
-    }else{
-        kick=dp_euclid32(style==1u?snow_int(r,3,7):snow_int(r,4,11),snow_int(r,0,15));
-        k2=dp_euclid32(snow_int(r,2,6),snow_int(r,0,15))&~kick;
-    }
-    if(snow_prob(r,40))kick|=1u;
-    for(uint32_t i=0;i<32u;i++){
-        if((kick>>i)&1u)dp_set(q,i,0,style==0u?dp_lv(80,20,r):style==2u?LV_HARD:dp_lv(70,30,r));
-        else if((k2>>i)&1u)dp_set(q,i,1,style==0u?dp_lv(40,40,r):style==2u?LV_NORM:dp_lv(50,40,r));
-    }
-    if(style==0u){
-        dp_set(q,8,sn,LV_HARD);dp_set(q,24,sn,LV_HARD);
-        static const uint8_t g[5]={10,11,26,27,29};
-        for(uint32_t i=0;i<5u;i++)if(snow_prob(r,50))dp_set(q,g[i],sn2,dp_lv(30,40,r));
-    }else if(style==2u){
-        uint32_t a=snow_prob(r,50)?11u:12u,b=snow_prob(r,50)?27u:28u;
-        dp_set(q,4,sn,LV_NORM);dp_set(q,a,sn,LV_NORM);dp_set(q,20,sn,LV_NORM);dp_set(q,b,sn,LV_NORM);
-    }else{
-        uint32_t m=dp_euclid32(snow_int(r,2,7),snow_int(r,1,10));
-        for(uint32_t i=0;i<32u;i++)if((m>>i)&1u)dp_set(q,i,sn,dp_lv(70,30,r));
-        for(uint32_t i=0;i<32u;i++){
-            if(snow_prob(r,8))dp_set(q,i,sn2,dp_lv(30,40,r));
-            if(snow_prob(r,5)&&i<31u){dp_set(q,i,sn2,LV_NORM);dp_set(q,i+1u,sn2,LV_SOFT);i++;}
-        }
-    }
-    uint32_t hm=dp_euclid32(snow_int(r,9,28),snow_int(r,0,16));
-    for(uint32_t i=0;i<32u;i++)if((hm>>i)&1u)dp_set(q,i,hat,dp_lv(30,50,r));
-    for(uint32_t i=0;i<32u;i+=snow_int(r,2,5))if(snow_prob(r,35)){
-        dp_set(q,i,hat2,LV_NORM);dp_set(q,i+1u,hat2,LV_SOFT);
-        if(snow_prob(r,50))dp_set(q,i+2u,hat2,LV_GHOST);
-    }
-    uint32_t pa=dp_euclid32(primes[snow_int(r,0,5)],snow_int(r,0,31)),pb=dp_euclid32(primes[snow_int(r,0,5)],snow_int(r,0,31));
-    for(uint32_t i=0;i<32u;i++){
-        if((pa>>i)&1u)dp_set(q,i,p1,dp_lv(40,50,r));
-        if((pb>>i)&1u)dp_set(q,i,p2,dp_lv(30,50,r));
-    }
+    if(s>=len||!((which>>ST_LANE_CATEGORY[lane&15u])&1u))return;
+    dstep_set(&p->drum[s],lane,lv,ST_LANE_CATEGORY[lane&15u]?rat:0u);
 }
-/* the drums of which (bit 0 kick .. 3 percussion) written anew on p from a DrumBox beat (its 32 steps again over
- * len), the others kept */
+
+/* 8 Model:Cycles groove archetypes built over 4 bars (64 steps) with A-A'-A-B evolution */
 static void stattic_dr_phrase(stattic_pattern_t *p,uint32_t len,uint32_t which,uint32_t dens,uint32_t cx,uint32_t *r)
 {
-    static dstep_t q[32] __attribute__((section(".pool")));   /* (the beat: 32 steps) */
-    (void)dens;(void)cx;
-    dp_drumbox(q,r);
-    for(uint32_t s=0;s<NSTEP;s++)for(uint32_t l=0;l<16u;l++){
-        if(!((which>>ST_LANE_CATEGORY[l])&1u))continue;
-        dstep_clr(&p->drum[s],l);
-        if(s<len&&dstep_has(&q[s%32u],l))dstep_set(&p->drum[s],l,dstep_lvl(&q[s%32u],l),0);
+    if(!len)len=16u;
+    if(len>NSTEP)len=NSTEP;
+    for(uint32_t s=0;s<NSTEP;s++)for(uint32_t l=0;l<16u;l++)
+        if((which>>ST_LANE_CATEGORY[l])&1u)dstep_clr(&p->drum[s],l);
+
+    static const uint8_t pl[8]={7,9,10,11,12,13,14,15};
+    static const uint8_t primes[5]={3,5,7,9,11};
+    uint32_t style=snow_int(r,0,7);
+    if(dens<28u&&snow_prob(r,55))style=snow_prob(r,50)?1u:7u;
+    uint32_t sn=snow_prob(r,65)?2u:3u,sn2=sn==2u?(snow_prob(r,60)?7u:3u):8u;
+    uint32_t hat=4u,hat2=snow_prob(r,65)?6u:5u;
+    uint32_t p1=pl[snow_int(r,0,7)],p2;do p2=pl[snow_int(r,0,7)];while(p2==p1);
+
+    /* Base 16-step groove masks per archetype */
+    uint32_t km=0,k2m=0,sm=0,s2m=0,hm=0,h2m=0,pm1=0,pm2=0;
+    switch(style){
+    case 0:                                                          /* SUNDAE IDM MICRO-GROOVE */
+        km=0x0401u|(snow_prob(r,55)?0x0040u:0x0100u);                /* 0, 10 + 6 or 8 */
+        if(snow_prob(r,45))k2m=0x4000u;                              /* pickup kick 2 */
+        sm=0x1010u;                                                  /* crisp 4, 12 */
+        s2m=(snow_prob(r,60)?0x0080u:0u)|(snow_prob(r,55)?0x8000u:0x0200u);
+        hm=dp_euclid16(snow_int(r,7,13),snow_int(r,0,3));
+        h2m=0x0804u;
+        pm1=dp_euclid16(primes[snow_int(r,0,2)],snow_int(r,1,15));
+        pm2=dp_euclid16(primes[snow_int(r,0,1)],snow_int(r,2,15));
+        break;
+    case 1:                                                          /* CONTINUUM MINIMAL PULSE */
+        km=0x0101u|(snow_prob(r,40)?0x4000u:0u);                     /* warm deep 0, 8 */
+        if(snow_prob(r,45))k2m=0x0400u;
+        sm=snow_prob(r,55)?0x1010u:0x0100u;                          /* tactile rim/snare */
+        s2m=snow_prob(r,50)?0x0040u:0x2000u;
+        hm=0x4444u|(snow_prob(r,50)?0x0101u:0u);                     /* airy offbeat shimmer */
+        h2m=snow_prob(r,60)?0x0400u:0x1000u;
+        pm1=dp_euclid16(snow_int(r,3,5),snow_int(r,1,14));
+        pm2=dp_euclid16(snow_int(r,2,3),snow_int(r,3,15));
+        break;
+    case 2:                                                          /* BROKEN 2-STEP / UKG SHUFFLE */
+        km=0x0401u|(snow_prob(r,40)?0x0080u:0u);                     /* classic skippy 0, 10 */
+        k2m=snow_prob(r,60)?0x4000u:0x2000u;
+        sm=0x1010u;                                                  /* 4, 12 */
+        s2m=0x0280u;                                                 /* 7, 9 ghosts */
+        hm=0x5555u|0x0404u;                                          /* bouncy 8ths + skips */
+        h2m=0x0404u;
+        pm1=dp_euclid16(5u,snow_int(r,1,15));
+        pm2=dp_euclid16(3u,snow_int(r,2,15));
+        break;
+    case 3:                                                          /* WARM MINIMAL TECHNO */
+        km=0x1111u;                                                  /* steady 4-on-the-floor */
+        k2m=snow_prob(r,50)?0x4000u:0x0080u;
+        sm=0x1010u;
+        s2m=snow_prob(r,45)?0x0200u:0u;
+        hm=0x4444u|(snow_prob(r,60)?0x1111u:0u);                     /* crisp offbeat + subtle ticks */
+        h2m=0x0404u;
+        pm1=dp_euclid16(primes[snow_int(r,1,3)],snow_int(r,1,15));
+        pm2=dp_euclid16(primes[snow_int(r,0,2)],snow_int(r,2,15));
+        break;
+    case 4:                                                          /* DOWNTEMPO / GLITCH-HOP BOUNCE */
+        km=0x0001u|(snow_prob(r,60)?0x0040u:0x0020u)|(snow_prob(r,65)?0x0400u:0x2000u);
+        k2m=snow_prob(r,55)?0x8000u:0x0008u;
+        sm=0x0100u;                                                  /* laid-back half-time beat 3 */
+        s2m=0x2800u|(snow_prob(r,50)?0x0010u:0u);
+        hm=dp_euclid16(snow_int(r,6,11),snow_int(r,0,3));
+        h2m=0x4004u;
+        pm1=dp_euclid16(snow_int(r,3,6),snow_int(r,1,15));
+        pm2=dp_euclid16(3u,snow_int(r,2,15));
+        break;
+    case 5:                                                          /* POLYRHYTHMIC CYCLES (EUCLIDEAN) */
+        km=dp_euclid16(snow_int(r,3,5),0u)|1u;
+        k2m=dp_euclid16(snow_int(r,2,3),snow_int(r,2,14))&~km;
+        sm=dp_euclid16(snow_int(r,2,4),snow_int(r,2,6));
+        s2m=dp_euclid16(snow_int(r,2,3),snow_int(r,1,15))&~sm;
+        hm=dp_euclid16(snow_int(r,7,12),snow_int(r,0,7));
+        h2m=dp_euclid16(3u,snow_int(r,1,15));
+        pm1=dp_euclid16(5u,snow_int(r,0,15));
+        pm2=dp_euclid16(7u,snow_int(r,0,15));
+        break;
+    case 6:                                                          /* LIQUID ELECTRO */
+        km=0x0441u;                                                  /* 0, 6, 10 */
+        k2m=snow_prob(r,50)?0x4000u:0u;
+        sm=0x1010u;
+        s2m=snow_prob(r,55)?0x0080u:0x8000u;
+        hm=0x5555u|(snow_prob(r,55)?0x2222u:0u);
+        h2m=0x0800u;
+        pm1=dp_euclid16(snow_int(r,3,5),snow_int(r,1,15));
+        pm2=dp_euclid16(3u,snow_int(r,4,15));
+        break;
+    default:                                                         /* AMBIENT MICRO-TEXTURE */
+        km=0x0001u|(snow_prob(r,55)?0x0400u:0x0100u);
+        k2m=snow_prob(r,40)?0x0040u:0u;
+        sm=snow_prob(r,50)?0x1000u:0x0100u;
+        s2m=0x0020u;
+        hm=dp_euclid16(snow_int(r,4,7),snow_int(r,1,7));
+        h2m=0x0400u;
+        pm1=dp_euclid16(3u,snow_int(r,1,15));
+        pm2=dp_euclid16(2u,snow_int(r,4,15));
+        break;
     }
+
+    uint32_t bars=(len+15u)/16u;
+    for(uint32_t b=0;b<bars;b++){
+        uint32_t bk=km,bk2=k2m,bs=sm,bs2=s2m,bh=hm,bh2=h2m,bp1=pm1,bp2=pm2;
+        /* A - A' - A - B 4-bar evolution */
+        if(b==1u){                                                   /* A': subtle syncopation shift */
+            if(snow_prob(r,55))bk2|=1u<<snow_int(r,11,14);
+            if(snow_prob(r,50))bs2|=1u<<snow_int(r,7,15);
+            bp1=((bp1<<2)|(bp1>>14))&0xFFFFu;
+        }else if(b==2u){                                             /* A'': hat & perc variation */
+            if(snow_prob(r,45))bh2|=1u<<snow_int(r,6,14);
+            bp2=((bp2<<3)|(bp2>>13))&0xFFFFu;
+        }else if(b==3u){                                             /* B: tasteful turnaround fill */
+            if(snow_prob(r,65))bs2|=0xC000u;                         /* snare pickup on 14-15 */
+            if(snow_prob(r,70))bp1|=0xA000u;                         /* perc turnaround */
+            if(snow_prob(r,45))bh2|=0x4000u;                         /* open hat lift */
+            if(snow_prob(r,40))bk&=~0x1000u;                         /* drop last beat kick for breath */
+        }
+        /* Scale density gently */
+        for(uint32_t i=0;i<16u;i++){
+            uint32_t s=b*16u+i;if(s>=len)break;
+            if(((bk>>i)&1u)&&(i==0u||dens>=35u||snow_prob(r,dens*2u+25u)))
+                dp_put(p,s,len,0u,which,i==0u?LV_HARD:dp_lv(74,26,r),0);
+            else if(((bk2>>i)&1u)&&snow_prob(r,35u+dens/2u))
+                dp_put(p,s,len,1u,which,dp_lv(48,32,r),0);
+            if(((bs>>i)&1u)&&(dens>=20u||snow_prob(r,75)))
+                dp_put(p,s,len,sn,which,dp_lv(76,24,r),0);
+            else if(((bs2>>i)&1u)&&snow_prob(r,28u+cx/2u))
+                dp_put(p,s,len,sn2,which,dp_lv(34,36,r),0);
+            if(((bh>>i)&1u)&&snow_prob(r,40u+dens/2u))
+                dp_put(p,s,len,hat,which,(i&3u)==2u?dp_lv(58,28,r):dp_lv(28,38,r),0);
+            if(((bh2>>i)&1u)&&snow_prob(r,38u+cx/2u))
+                dp_put(p,s,len,hat2,which,dp_lv(46,34,r),0);
+            if(((bp1>>i)&1u)&&snow_prob(r,36u+dens/2u))
+                dp_put(p,s,len,p1,which,dp_lv(46,42,r),0);
+            if(((bp2>>i)&1u)&&snow_prob(r,28u+cx/2u))
+                dp_put(p,s,len,p2,which,dp_lv(36,42,r),0);
+            /* Subtle Model:Cycles offbeat swing pocket */
+            p->micro[s]=(int8_t)((i&1u)?snow_int(r,1,2):0);
+        }
+    }
+    /* Ensure beat 1 kick exists when kick is generated */
+    if((which&1u)&&!dstep_has(&p->drum[0],0))dstep_set(&p->drum[0],0,LV_HARD,0);
 }
-/* (the owner's recording of his ideal: steps of 110-250 ms) DR's DIV: from 120 BPM 1/16 45 %, 8T 25 %, 1/8 30 %;
- * below 1/16 70 %, 8T 15 %, 1/8 15 %. LENGTH 32. (Quarter notes: mixed into the rhythm, stattic_dr_mutate.c) */
+
+/* Rock-solid 1/16 sync across 4 bars (64 steps) — never randomly desyncs to 8T! */
 static void stattic_dr_tempo_grid(int16_t *pp,uint32_t *r)
 {
-    uint32_t bpm=(uint32_t)song.g[G_BPM],x=snow_int(r,0,99),div;
-    if(bpm>=120u)div=x<45u?2u:x<70u?4u:1u;
-    else div=x<70u?2u:x<85u?4u:1u;
-    pp[P_SDIV]=(int16_t)div;pp[P_SLEN]=32;
+    (void)r;
+    pp[P_SDIV]=2;                                                    /* locked 1/16 grid */
+    pp[P_SLEN]=64;                                                   /* full 4-bar groove */
 }
-/* (2026-12-16, the owner: "take the delays off the hats, the percussion and the snare") DR's echo: none (SN_SUB and
- * SN_MIX cleared; drums.c's echo plays nothing more) */
+
 static void stattic_dr_echo(int16_t *pp,uint32_t *r)
 {
     (void)r;pp[SN_SUB]=0;pp[SN_MIX]=0;
 }
-/* (DrumBox's GEN PARM) DR's parameter locks of the drums of which: on each of their hits, by PARM AMT (x 0.45), a
- * lock: SWEEP (its pitch) 35 %, LENGTH (with a PAN now and then: its air) 35 %, else a clean stutter, the hit twice
- * in its step (not the kick: a LENGTH for it). A lock acts on its whole step */
-static uint32_t stattic_dr_cats(const dstep_t *d)              /* (the drums a step plays: bits 0..3) */
+
+static uint32_t stattic_dr_cats(const dstep_t *d)
 {
     uint32_t m=dstep_mask(d),c=0;
     for(uint32_t l=0;l<16u;l++)if((m>>l)&1u)c|=1u<<ST_LANE_CATEGORY[l];
     return c;
 }
+
+/* Expressive Model:Cycles DR parameter locks: P_E1 (tone/filter), P_E3 (sweep/pitch), P_E4 (decay), P_PAN (stereo!).
+ * Never locks P_E2 (drive), keeping drums punchy and clip-free! */
 static plock_t stattic_dr_lock_make(const track_t *t,const int16_t *base,uint32_t step,uint32_t cat,uint32_t *r)
 {
-    uint32_t x=snow_int(r,0,99),id=x<35u&&cat!=2u?P_E3:x<70u||cat==0u?P_E4:snow_prob(r,50)?P_E1:P_PAN;
-    int32_t sp=id==P_PAN?20:id==P_E4?34:id==P_E1?40:30,dir=id==P_E1?-1:0;
+    uint32_t x=snow_int(r,0,99);
+    uint32_t id=cat==0u?(x<55u?P_E4:P_E3):
+                cat==2u?(x<45u?P_PAN:x<75u?P_E4:P_E1):
+                x<35u?P_E3:x<68u?P_E4:x<85u?P_PAN:P_E1;
+    int32_t sp=id==P_PAN?26:id==P_E4?30:id==P_E1?36:24;
+    int32_t dir=id==P_E1?-1:0;
     return (plock_t){(uint8_t)step,(uint8_t)id,stattic_lock_val(track_desc(t,id),base[id],sp,dir,r)};
 }
+
 static void stattic_dr_locks(const track_t *t,stattic_pattern_t *p,const int16_t *base,uint32_t which,uint32_t len,uint32_t *r)
 {
-    uint32_t chance=(uint32_t)clamp(base[SN_G_STYLE],0,100)*45u/100u;
-    for(uint32_t i=0;i<NLOCK;i++){plock_t *l=&p->lock[i];if(l->step<NSTEP&&(stattic_dr_cats(&p->drum[l->step])&which||l->step>=len))l->step=LOCK_FREE;}
+    uint32_t chance=(uint32_t)clamp(base[SN_G_STYLE],0,100)*42u/100u;
+    for(uint32_t i=0;i<NLOCK;i++){
+        plock_t *l=&p->lock[i];
+        if(l->step<NSTEP&&((stattic_dr_cats(&p->drum[l->step])&which)||l->step>=len))l->step=LOCK_FREE;
+    }
     for(uint32_t s=0;s<len;s++){
         uint32_t c=stattic_dr_cats(&p->drum[s])&which;
         if(!c||!snow_prob(r,chance))continue;
         uint32_t cat=0;while(!((c>>cat)&1u))cat++;
-        if(cat&&snow_prob(r,30)){                               /* (a clean stutter: the hit twice in its step) */
-            for(uint32_t l=0;l<16u;l++)if(ST_LANE_CATEGORY[l]==cat&&dstep_has(&p->drum[s],l)){dstep_set(&p->drum[s],l,dstep_lvl(&p->drum[s],l),1);break;}
+        if(cat&&snow_prob(r,22)){                                    /* clean x2 micro-ratchet on hat/snare/perc, never kick */
+            for(uint32_t l=0;l<16u;l++)if(ST_LANE_CATEGORY[l]==cat&&dstep_has(&p->drum[s],l)){
+                dstep_set(&p->drum[s],l,dstep_lvl(&p->drum[s],l),1);break;
+            }
             continue;
         }
         uint32_t slot=0,taken=0;

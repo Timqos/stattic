@@ -152,24 +152,17 @@ static inline __attribute__((always_inline)) int32_t snow_wave_fast(uint32_t ph,
     return snow_wave(ph,inc,wave,pw);
 }
 static struct { tsvf_t coef;int32_t cut,reso;uint8_t valid; } stattic_filter_cache[NTRK];
-/* KEYS (SY and CH, the owner's choice, after Elektron Model:Cycles' TONE/CHORD):
- * a two-operator FM voice for electric pianos, organs and glassy keys.
- *   carrier: WAVE 1 (SINE TRI SAW SQUARE PULSE ORGAN), PW for PULSE
- *   modulator: a sine at RATIO x (64 + SHAPE) / 2048 of the note (RATIO 16, SHAPE 64: 1:1)
- *   index: TONE's depth, x velocity (VELO: how much a soft note darkens), and
- *          the hammer: SWEEP sets how much of it falls with HAMMER (the FM DECAY time)
- *   hiss: NOISE (steady) + AIR (a burst falling with N.DECAY, the P DECAY slot)
- *   BRIGHT: a one-pole low-pass (CUTOFF slot, its LFO/ENV modulation too), DRIVE
- * The old three-operator algorithms, feedback, SUB, the resonant filter and the
- * pitch sweep are not part of it: about half the cost of the STATTIC voice. */
-/* (2026-11-09, the owner) SY only: 8-bit / FX sounds in the same KEYS voice, per block (no per-sample cost):
- *   P AMOUNT  a pitch sweep in semitones, falling to the note with P DECAY (the AIR envelope: v->s[2])
- *   CHIP ARP  (the ALG slot) the note stepped through scale degrees of the track's own scale, as a chip arpeggio;
- *             ARP RATE (the RATIO 3 slot): 8 + RATE blocks a step (~6..98 ms). v->s[9] counts blocks, v->s[3]
- *             holds the step's offset (1/16 semitones). 0 / 0 (every KEYS preset, every CH sound): as before. */
+/* Model:Cycles TONE & CHORD (SY and CH): clean, scale-locked 2-operator FM voice.
+ *   carrier:   WAVE 1 (SINE TRI SAW SQUARE PULSE ORGAN), PW for PULSE
+ *   modulator: sine at exact harmonic RATIO / 16 (RATIO 16 = 1:1, 32 = 2:1, 48 = 3:1...)
+ *   SHAPE:     above 64 = warm modulator self-feedback (woody/glassy Elektron FM);
+ *              below 64 = velvety pure-sine fundamental blend (never detunes pitch!)
+ *   TONE:      FM modulation depth x velocity (VELO) x percussive HAMMER envelope (SN_FMDEC)
+ *   PITCH:     optional quick pitch-pluck transient (SN_PAMT / SN_PDEC) decaying to exact note
+ *   AIR/NOISE: soft low-pass filtered breath/mallet transient
+ *   BRIGHT:    smooth one-pole low-pass (CUTOFF + LFO/ENV), gentle DRIVE soft-knee warmth */
 static uint32_t scale_mask(const track_t *t);
 static int32_t snow_degree(const track_t *t,int32_t base,int32_t degree);
-static const int8_t ST_CHIP_ARP[5][8]={{0,2,4,-1},{0,4,7,-1},{0,2,4,7,-1},{7,4,2,0,-1},{0,4,1,6,2,7,3,5}};
 static SNOW_RENDER_RAM void keys_render(track_t *t,voice_t *v,int32_t *out,uint32_t n,const vmod_t *m)
 {
     const int16_t *p=t->p;
@@ -177,110 +170,43 @@ static SNOW_RENDER_RAM void keys_render(track_t *t,voice_t *v,int32_t *out,uint3
     int32_t tone=clamp(snow_param(t,0)+snow_div2(m->shape-(64<<8),8),0,127);
     int32_t pitch=60*16+(m->pitch16-60*16)*p[SN_KEYTRACK]/127+p[SN_TUNE]*16;
     if(p[SN_L2_DEST]==9)pitch+=snow_l2[stattic_part(t)].value*2;
-    if(t==&trk[1]&&(p[SN_PAMT]|p[SN_ALG])){                 /* (SY: sweep, chip arp) */
-        if(p[SN_PAMT])pitch+=(p[SN_PAMT]*16*(v->s[2]>>9))>>15;
-        uint32_t pat=(uint32_t)p[SN_ALG];
-        if(pat&&pat<=5u){
-            uint32_t len=8u+(uint32_t)clamp(p[SN_RATIO3],1,127),age=(uint32_t)v->s[9]++;
-            if(age%len==0u){
-                const int8_t *seq=ST_CHIP_ARP[pat-1u];uint32_t cnt=0;while(cnt<8u&&seq[cnt]>=0)cnt++;
-                int32_t deg=seq[(age/len)%cnt];
-                v->s[3]=deg?(snow_degree(t,v->note,deg)-(int32_t)v->note)*16:0;
-            }
-            pitch+=v->s[3];
-        }
-    }
+    if(p[SN_PAMT])pitch+=(p[SN_PAMT]*16*(v->s[2]>>9))>>15;
     uint32_t inc=pitch_inc((uint32_t)clamp(pitch,0,2047));
     inc+=(uint32_t)((int32_t)(inc>>12)*(p[SN_FINE]*2367/1000+m->fine));
-    uint32_t ratio=(uint32_t)clamp(p[SN_RATIO],1,127)*(64u+(uint32_t)snow_param(t,1))/8u;
-    uint32_t incm=(uint32_t)(((uint64_t)inc*ratio)>>8);
+    uint32_t incm=(uint32_t)(((uint64_t)inc*(uint32_t)clamp(p[SN_RATIO],1,127))>>4);
     incm=incm>0x70000000u?0x70000000u:incm;
-    int32_t depth=tone<=64?tone*128:8192+(tone-64)*(tone-64)*32;
+    int32_t shp=snow_param(t,1);
+    int32_t fb_gain=shp>64?(shp-64)*300:0;                               /* clean modulator feedback */
+    int32_t warm=shp<64?(64-shp)*320:0;                                  /* pure sine warmth blend, Q15 */
+    int32_t depth=tone<=64?tone*112:7168+(tone-64)*(tone-64)*20;
     int32_t velo=snow_param(t,4),hit=snow_param(t,2)*258;                /* Q15 */
-    depth=mulq15(depth,32767-velo*(127-(int32_t)v->vel)*13/8);           /* (VELO 127, velocity 1: a fifth of it) */
+    depth=mulq15(depth,32767-velo*(127-(int32_t)v->vel)*13/8);
     int32_t index=mulq15(depth,(32767-hit)+mulq15(hit,v->s[8]>>9)),index0=v->s[7];
-    int32_t noise_amt=p[SN_NOISE]*128+mulq15(snow_param(t,5)*258,v->s[2]>>9);   /* Q15 */
-    int32_t rng=v->s[4],lp=v->s[5];
+    int32_t noise_amt=p[SN_NOISE]*96+mulq15(snow_param(t,5)*180,v->s[2]>>9);   /* gentle breath/mallet air */
+    int32_t prev_mod=v->s[3],rng=v->s[4],lp=v->s[5];
     int32_t cut=clamp((snow_param(t,6)<<8)+m->cutoff,0,127<<8)>>8;
-    int32_t k=cut>=127?32767:400+cut*cut*2;                              /* one pole, Q15 (~490 Hz at 30, ~2 kHz at 64) */
-    int32_t drive_gain=128+snow_param(t,7)*3;
+    int32_t k=cut>=127?32767:400+cut*cut*2;
+    int32_t drive_gain=128+snow_param(t,7)*2;
+    int is_ch=t==&trk[2];
     uint32_t pw=(uint32_t)clamp(p[SN_PW],1,126)<<25;
     for(uint32_t i=0;i<n;i++){
         int32_t idx=index0+(((index-index0)*(int32_t)(i+1u))>>CTL_LOG2);
-        int32_t x=snow_wave_fast(a+(uint32_t)sine_i(b)*(uint32_t)idx*6u,inc,wave,pw);   /* (x6: TONE 64 ~ index 2.4) */
+        int32_t mod=sine_i(b+(uint32_t)(prev_mod*fb_gain));
+        prev_mod=mod;
+        int32_t x=snow_wave_fast(a+(uint32_t)mod*(uint32_t)idx*5u,inc,wave,pw);
+        if(warm)x+=mulq15(sine_i(a)-x,warm);
         if(noise_amt)x+=(((int32_t)(noise32(&rng)>>16)-32768)*noise_amt)>>15;
         if(k<32767){lp+=((x-lp)*k)>>15;x=lp;}
         x=soft_knee(snow_div2(x*drive_gain,7),22000);
+        if(is_ch)x-=x>>2;                                                /* -2.5 dB poly chord headroom */
         out[i]+=voice_amp(x,m,i);
         a+=inc;b+=incm;
     }
-    v->ph[0]=a;v->ph[1]=b;v->s[4]=rng;v->s[5]=lp;v->s[7]=index;
-}
-/* (2026-12-16 13:59, the owner: SY "bit percussion, noises, effects, like Fractal Bits, millions of sounds, short and
- * long; one sound a pattern, playing melodies in the key") SY's voice: a bit formula of time at the note. t counts
- * 256 a period of the note, so t's low byte is the note's own saw and t * p1 its octaves; the formula's slow bits
- * (t >> p2: every 1-32 periods) gate, fold and swell it inside the note: a pitched sound that changes as it plays.
- *   RATIO     the formula (bits 0-2) and its octave p1 (1, 2, 4)        P WIDTH  p2: how slowly it changes (8..13)
- *   MIX       p3, the second slow bit (9..13)                            SUB      decimation (a value every 1-8 samples)
- *   RESONANCE bits dropped (0..7)                                        NOISE    noise mixed in (AIR: a burst of it)
- *   P AMOUNT / P DECAY  a pitch sweep at the hit                         TONE     the formula's share against the plain saw
- *   SHAPE     p2 moved                                                   BRIGHT, DRIVE  a one-pole low-pass, drive
- * Its envelope is the part's (HIT or GATED). Per sample ~20 ops */
-static inline uint32_t sy_formula(uint32_t f,uint32_t t,uint32_t p1,uint32_t p2,uint32_t p3)
-{
-    uint32_t a=t*p1;
-    switch(f&7u){
-    case 0:return a&(t>>p2);
-    case 1:return a^(t>>p2);
-    case 2:return a|(t>>p2);
-    case 3:return (a&(t>>p2))|((a<<1)&(t>>p3));
-    case 4:return a&((t>>p2)|(t>>p3));
-    case 5:return ((a^(t>>p2))&128u)?255u:0u;
-    case 6:return ((a&255u)*((t>>p3)&7u))>>3;
-    default:return a+(t>>p2);
-    }
-}
-static SNOW_RENDER_RAM void sy_bits_render(track_t *t,voice_t *v,int32_t *out,uint32_t n,const vmod_t *m)
-{
-    const int16_t *p=t->p;
-    uint32_t form=(uint32_t)p[SN_RATIO]&7u,p1=1u<<(((uint32_t)p[SN_RATIO]>>3)%3u);
-    int32_t shape=(snow_param(t,1)-64)/32;
-    uint32_t p2=(uint32_t)clamp(8+(int32_t)((uint32_t)p[SN_PW]%6u)+shape,8,15),p3=9u+(uint32_t)p[SN_MIX]%5u;
-    uint32_t sh=1u+(uint32_t)p[SN_SUB]/16u,drop=(uint32_t)p[SN_RESO]/18u,mask=0xFFu&~((1u<<drop)-1u);
-    int32_t pitch=m->pitch16+p[SN_TUNE]*16;
-    if(p[SN_PAMT])pitch+=(p[SN_PAMT]*16*(v->s[2]>>9))>>15;
-    if(p[SN_L2_DEST]==9)pitch+=snow_l2[stattic_part(t)].value*2;
-    uint32_t inc=pitch_inc((uint32_t)clamp(pitch,0,2047));
-    inc+=(uint32_t)((int32_t)(inc>>12)*(p[SN_FINE]*2367/1000+m->fine));
-    if(!v->s[9]){v->s[9]=1;v->ph[1]=(((uint32_t)v->note*0x9e3779b9u)>>27)|(1u<<(p2-8u))|(1u<<(p3-8u));}   /* (its slow bits on from the start) */
-    int32_t tone=snow_param(t,0)*258;
-    int32_t noise_amt=clamp(p[SN_NOISE]*258+mulq15(snow_param(t,5)*258,v->s[2]>>9),0,32767);
-    int32_t cut=clamp((snow_param(t,6)<<8)+m->cutoff,0,127<<8)>>8;
-    int32_t k=cut>=127?32767:400+cut*cut*2,drive_gain=128+snow_param(t,7)*3;
-    uint32_t acc=v->ph[0],per=v->ph[1],cnt=(uint32_t)v->s[6];
-    int32_t held=v->s[3],rng=v->s[4],lp=v->s[5],hp=v->s[7];
-    for(uint32_t i=0;i<n;i++){
-        acc+=inc;if(acc<inc)per++;
-        if(++cnt>=sh){
-            cnt=0;
-            uint32_t tt=(per<<8)|(acc>>24);
-            int32_t b=(int32_t)(sy_formula(form,tt,p1,p2,p3)&mask)-128,plain=(int32_t)(acc>>24)-128;
-            int32_t x=(plain*(32767-tone)+b*tone)>>15;
-            if(noise_amt){int32_t w=(int32_t)(noise32(&rng)>>24)-128;x+=((w-x)*noise_amt)>>15;}
-            held=x<<8;
-        }
-        int32_t x=held;
-        if(k<32767){lp+=((x-lp)*k)>>15;x=lp;}
-        hp+=((x-hp)*373)>>15;x-=hp;                     /* (~80 Hz high-pass: the slow bits' steps are no rumble) */
-        x=soft_knee(snow_div2(x*drive_gain,7),22000);
-        out[i]+=voice_amp(x,m,i);
-    }
-    v->ph[0]=acc;v->ph[1]=per;v->s[3]=held;v->s[4]=rng;v->s[5]=lp;v->s[6]=(int32_t)cnt;v->s[7]=hp;
+    v->ph[0]=a;v->ph[1]=b;v->s[3]=prev_mod;v->s[4]=rng;v->s[5]=lp;v->s[7]=index;
 }
 static SNOW_RENDER_RAM void snow_render(track_t *t,voice_t *v,int32_t *out,uint32_t n,const vmod_t *m)
 {
-    if(snow_role(t)>=5u&&t==&trk[1]){sy_bits_render(t,v,out,n,m);return;}   /* (2026-12-16) SY: the bit formulas */
-    if(snow_role(t)>=5u){keys_render(t,v,out,n,m);return;}   /* SY, CH */
+    if(snow_role(t)>=5u){keys_render(t,v,out,n,m);return;}   /* SY and CH: Model:Cycles TONE/CHORD FM */
     const int16_t *p=t->p;
     uint32_t a=v->ph[0],b=v->ph[1],c=v->ph[2],alg=(uint32_t)p[SN_ALG]%6u;
     int32_t tone=clamp(snow_param(t,0)+snow_div2(m->shape-(64<<8),8),0,127);

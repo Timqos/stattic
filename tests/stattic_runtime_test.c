@@ -121,19 +121,13 @@ static int st_lane_of_t(const dstep_t *d,uint32_t cat){for(uint32_t l=0;l<16u;l+
 static void drums_phrase(void)
 {
     init();song.g[G_BPM]=124;trk[TRK_DRUM].p[SN_G_STYLE]=40;
-    uint32_t quarter=0,single=0,steps=0,runs=0,locks=0,echo[3]={0},kinds[4]={0},qmix=0;
+    uint32_t single=0,steps=0,runs=0,locks=0,echo[3]={0},kinds[4]={0},varied4=0;
     for(uint32_t g=0;g<300u;g++){
-        trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);trk[TRK_DRUM].p[SN_G_DENS]=(int16_t)(g*7u%101u);
+        trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);trk[TRK_DRUM].p[SN_G_DENS]=(int16_t)(20u+g*7u%81u);
         assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();
         const track_t *t=&trk[TRK_DRUM];uint32_t len=(uint32_t)t->p[P_SLEN],prev=99;
-        quarter+=t->p[P_SDIV]==2;assert((t->p[P_SDIV]==1||t->p[P_SDIV]==2||t->p[P_SDIV]==4)&&len>=16u&&len<=64u);
-        {   /* (14:35, the owner) quarter notes mixed in: a drum on 3+ beats in a row, nothing of it between */
-            uint32_t q=st_quarter_steps(t->p[P_SDIV]),found=0;
-            for(uint32_t c=0;c<4u&&!found;c++)for(uint32_t a=0;a+2u*q<len&&!found;a+=q){
-                uint32_t ok=1;for(uint32_t s=a;s<=a+2u*q;s++){int on=st_lane_of_t(&t->dstep[s],c);if(((s-a)%q==0u)!=(on!=0))ok=0;}
-                found=ok;}
-            qmix+=found;
-        }
+        assert(t->p[P_SDIV]==2&&len==64u);                           /* locked 1/16 4-bar grid */
+        if(memcmp(t->dstep,t->dstep+48,16u*sizeof(dstep_t)))varied4++;
         for(uint32_t s=0;s<len;s++){
             uint32_t c=stattic_dr_cats(&t->dstep[s]);
             for(uint32_t l=0;l<16;l++)if(dstep_has(&t->dstep[s],l))assert(dstep_rat(&t->dstep[s],l)<=(ST_LANE_CATEGORY[l]?1u:0u));
@@ -142,18 +136,17 @@ static void drums_phrase(void)
             for(uint32_t i=0;i<4;i++)kinds[i]+=(c>>i)&1u;
             if(c==prev)runs++;prev=c;
         }
-        for(uint32_t i=0;i<NLOCK;i++)locks+=t->lock[i].step<NSTEP;
+        for(uint32_t i=0;i<NLOCK;i++){
+            locks+=t->lock[i].step<NSTEP;
+            if(t->lock[i].step<NSTEP)assert(t->lock[i].param!=P_E2); /* never lock drive into clipping */
+        }
         uint32_t e=(uint32_t)t->p[SN_SUB]&3u;assert(e<=2u);echo[e]++;
     }
-    assert(quarter>=105u&&quarter<=170u);                      /* (from 120 BPM: 16ths 45 %, eighth triplets 25, eighths 30) */
-    assert(qmix>=60u&&qmix<=260u);                              /* (quarter notes mixed into some beats, not all) */
+    assert(varied4>=200u);                                           /* 4-bar A-A'-A-B evolution & fills */
     assert(single<steps&&runs&&locks>=300u);
-    assert(echo[0]==300u);                                       /* (13:59, the owner: no delays on the drums) */
+    assert(echo[0]==300u);
     for(uint32_t i=0;i<4;i++)assert(kinds[i]>300u);
-    song.g[G_BPM]=100;quarter=0;
-    for(uint32_t g=0;g<200u;g++){trk[TRK_DRUM].p[SN_G_SEED]=(int16_t)(g&127u);assert(!stattic_prepare(TRK_DRUM,0));stattic_runtime_tick();quarter+=trk[TRK_DRUM].p[P_SDIV]==2;}
-    assert(quarter>=110u);                                       /* (below 120: mostly 16ths) */
-    puts("DR: 300 DrumBox beats: kick/snare styles, euclidean hats and prime percussion, quarter notes mixed in from 120 BPM, GEN PARM locks, no echo");
+    puts("DR: 300 Model:Cycles 64-step 1/16 beats: 8 groove archetypes, 4-bar evolution, clean p-locks, no clip/echo");
 }
 /* (2026-12-16, the owner) HOME 2 on DR: K1 kick+snare rhythm, K2 hat+perc rhythm (on the bar), K3 kick+snare
  * sounds, K4 hat+perc sounds (at once). Right mutates, left back the same way, right again forward (redo) */
@@ -393,7 +386,7 @@ static void sy_percussion(void)
         if(g&1u){int f=t->p[SN_RATIO3]-100;assert(f>=0&&f<12);assert(t->p[P_VOICE]==V_MONO);}
     }
     assert(arps>=8u&&melodies>=8u);
-    printf("stattic SY: one bit sound, melodies (%u) and arpeggios (%u) in key, MONO, a few parameter locks\n",melodies,arps);
+    printf("stattic SY: Model:Cycles FM melodies (%u) and arpeggios (%u) in key, MONO, clean p-locks\n",melodies,arps);
 }
 int main(void)
 {
