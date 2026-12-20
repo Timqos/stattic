@@ -1,7 +1,7 @@
 {
-  "version": "STATTIC 0.9.0-S1 \u00b7 117fc89",
+  "version": "STATTIC 0.9.0-S1 \u00b7 09330a7",
   "base": "SLOOP 2.8.5",
-  "source_commit": "117fc891f31c51e11c4200fe63db935517843095",
+  "source_commit": "09330a7f3ad67a78fa1d819829dc9962170836fc",
   "source_dirty": false,
   "hardware_audio_validation": "pending",
   "browser_performance_is_not_device_performance": true
