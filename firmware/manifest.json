@@ -1,13 +1,13 @@
 {
   "version": "STATTIC 0.9.0-S1",
   "product": "FM-1_990",
-  "package": "stattic-0.9.0-sloop-rc1-a6ced2a.fwsc",
-  "package_sha256": "b215330952314a0291c51cf35f681fec26a33938d2cfc71967c3b38a14042d27",
+  "package": "stattic-0.9.0-sloop-rc1-e9f4af0.fwsc",
+  "package_sha256": "49b5390f3fdc2930fbd434497aadb36f8eb0f2a0e5ff9a60a0727b499bc11518",
   "package_bytes": 611645,
-  "app_sha256": "81880206e07739d8effa45b7fa5b2754d73f08801c86044014b2aa5535c5bcae",
+  "app_sha256": "eed5b72f542dee9926baf0a84a000700daaeebab8d040f0eeec5d7f1668be3b2",
   "app_bytes": 491512,
   "loader_sha256": "547a9c8d251dd71588286ae429cade84f672d8a6b6c7a9b4d3bc92f33ddb7e5b",
-  "source_commit": "a6ced2ae3dd70f651daabc03e3ee7ca18ede5b6c",
+  "source_commit": "e9f4af00fd2c45aefa9bda682fb9fdd861f99d58",
   "source_dirty": false,
   "sloop_base": "bac9c05ea7627449405aa10e48da21d75b6c8c56",
   "configuration": {
